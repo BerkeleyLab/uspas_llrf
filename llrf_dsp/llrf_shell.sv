@@ -27,19 +27,6 @@ module llrf_shell
     input wire           dac_clk,
     output dac_t [1:0]         dac_out,       // DAC A in dac_out[0], B in dac_out[1]
 
-    // Interlock interface
-    input wire           drive_permit_in,     // From RF Drive Control
-    input wire           slow_permit_in,      // From Master Interlock PLC
-    output logic         fast_permit_out,     // To RF Drive Control
-    output logic         fast_rf_permit_out,  // To Master Interlock PLC
-    output logic [0:0]         evg_permit_out,      // To EVG
-    output logic [0:0]         hpa_permit_out,      // To HPA (Oscillation Protection)
-
-    // ARC Interlock interface
-    input wire [2:0]          arc_permit_in,
-    output logic [2:0]         arc_test_out,
-    output logic         arc_reset_out,
-
     output logic         trig_out,
     // GT transceiver interface
     input wire           gt_rxclk,
@@ -50,7 +37,8 @@ module llrf_shell
     // selected pin, soc/common/system.sv)
     input wire           ext_trigger,
 
-    // Design I/O (design_pkg): none in the base shell
+    // Design I/O (design_pkg): the external permits and ARC detectors where
+    // the design has them (to_permits, from_permits)
     input wire design_pkg::design_in_t    design_in,
     output design_pkg::design_out_t       design_out
 );
@@ -65,7 +53,21 @@ wire              lb_prefill = lb_req.prefill;
 wire [DW*N_ADC-1:0] adc_data_in = adc_in;  // the same bits, ADC 0 in the LSBs
 logic [DW-1:0] dac_data_a_out, dac_data_b_out;
 assign dac_out = {dac_data_b_out, dac_data_a_out};
-assign design_out = '0;
+
+// the external permits and ARC detector I/O, through the design's I/O
+permit_in_t permit_in;
+permit_out_t permit_out;
+assign permit_in = design_pkg::to_permits(design_in);
+assign design_out = design_pkg::from_permits(permit_out);
+wire drive_permit_in = permit_in.drive_permit;
+wire slow_permit_in = permit_in.slow_permit;
+wire [2:0] arc_permit_in = permit_in.arc_permit;
+logic fast_permit_out;
+logic [0:0] evg_permit_out, hpa_permit_out;
+logic [2:0] arc_test_out;
+logic arc_reset_out;
+assign permit_out = '{fast_permit: fast_permit_out, evg_permit: evg_permit_out,
+                      hpa_permit: hpa_permit_out, arc_test: arc_test_out, arc_reset: arc_reset_out};
 
 // ---------------------
 // Registers, status and readback
@@ -157,8 +159,7 @@ assign hpa_permit_out = hpa_osc_permit;
 assign internal_permit_out = hpa_osc_permit && inlk_arc_permit;
 wire [0:0] sum_drive_enable = internal_permit_out && external_permit_in;
 
-assign fast_permit_out = internal_permit_out;
-assign fast_rf_permit_out = internal_permit_out;
+assign fast_permit_out = internal_permit_out;  // to RF drive control and the PLC
 // per-drive registers, to the loops block
 wire [N_DRIVE-1:0] soft_drive_enable = {cfg_dsp.soft_drive1_enable, cfg_dsp.soft_drive0_enable};
 wire [N_DRIVE-1:0] drv_pulse_mode = {cfg_dsp.drv1_pulse_mode, cfg_dsp.drv0_pulse_mode};

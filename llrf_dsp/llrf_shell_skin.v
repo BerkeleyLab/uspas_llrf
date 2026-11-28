@@ -25,23 +25,6 @@ module llrf_skin #(
     output [DW-1:0]      dac_data_b_out,
 
     // ---------------------
-    // FO Interlock interface
-    // ---------------------
-    input                drive_permit_in,     // From RF Drive Control
-    input                slow_permit_in,      // From Master Interlock PLC
-    output               fast_permit_out,     // To RF Drive Control
-    output               fast_rf_permit_out,  // To Master Interlock PLC
-    output               evg_permit_out,      // To EVG
-    output               hpa_permit_out,      // To HPA (Osc Permit)
-
-    // ---------------------
-    // ARC Interlock interface
-    // ---------------------
-    input [2:0]          arc_permit_in,
-    output [2:0]         arc_test_out,
-    output               arc_reset_out,
-
-    // ---------------------
     // to EVR interface
     // ---------------------
     input                gt_rxclk,
@@ -83,15 +66,6 @@ always @(posedge gt_rxclk) begin
 	gt_rxcharisk_good_r <= gt_rxcharisk;
 end
 
-(* magic_cdc *) reg drive_permit_in_r=0;
-(* magic_cdc *) reg slow_permit_in_r=0;
-(* magic_cdc *) reg [2:0] arc_permit_in_r=0;
-always @(posedge dsp_clk) begin
-	drive_permit_in_r <= drive_permit_in;
-	slow_permit_in_r <= slow_permit_in;
-	arc_permit_in_r <= arc_permit_in;
-end
-
 // External Trigger (stands in for the SoC's synchronizer, soc/common/system.sv)
 (* magic_cdc *) reg [0:0] ext_trigger_r=0;
 always @(posedge dsp_clk) begin
@@ -110,21 +84,12 @@ llrf_shell #(.CBUF_AW(11)) dsp (
     .dac_clk            (dac_clk),
     .dac_out            ({dac_data_b_out, dac_data_a_out}),
 
-    .drive_permit_in    (drive_permit_in_r),
-    .slow_permit_in     (slow_permit_in_r),
-    .fast_permit_out    (fast_permit_out),
-    .hpa_permit_out     (hpa_permit_out),
-
-    .arc_permit_in      (arc_permit_in_r),
-    .arc_test_out       (arc_test_out),
-    .arc_reset_out      (arc_reset_out),
-
     .gt_rxclk           (gt_rxclk),
     .gt_rxdata          (gt_rxdata_good_r),
     .gt_rxcharisk       (gt_rxcharisk_good_r),
     .trig_out           (trig_out),
     .ext_trigger        (ext_trigger_r),
-    .design_in          (1'b0),  // the base shell's design_pkg: one unused bit
+    .design_in          (1'b0),  // uspas: the base design_pkg, one unused bit (no permits or ARC I/O)
     .design_out         ()
 );
 

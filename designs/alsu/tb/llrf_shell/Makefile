@@ -6,9 +6,9 @@ COCOTB_TOPLEVEL       = test_llrf_shell
 COCOTB_TEST_MODULES   = test_llrf_shell
 
 # the packages the wrapper takes its types from (sv2v leaves none in the expansion)
-VERILOG_SOURCES += $(LOCALBUS_DIR)/localbus_pkg.sv $(APP_DSP_DIR)/llrf_shell_pkg.sv $(APP_DSP_DIR)/design_pkg.sv
+VERILOG_SOURCES += $(LOCALBUS_DIR)/localbus_pkg.sv $(APP_DSP_DIR)/llrf_shell_pkg.sv $(DESIGN_DSP_DIR)/design_pkg.sv
 VERILOG_SOURCES += $(DESIGN_DSP_DIR)/llrf_shell_expand.v
-VERILOG_SOURCES += $(APP_DSP_DIR)/test_llrf_shell.sv
+VERILOG_SOURCES += test_llrf_shell.sv  # ALSU's design I/O
 CUSTOM_SIM_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.json
 
 # module parameters
