@@ -24,7 +24,7 @@
 
 #define I2C_DELAY_US            3            //~half a clock period [us]
 
-// GPIO PIN assignments (must match system.v)
+// GPIO PIN assignments (must match system.sv)
 #define GPIO_PIN_I2C_SDA             0
 #define GPIO_PIN_I2C_SCL             1
 #define GPIO_PIN_PCA9548_RST         2

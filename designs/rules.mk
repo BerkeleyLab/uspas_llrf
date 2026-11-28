@@ -40,12 +40,13 @@ cordicg_b22.v:
 # the design's I/O types (design_in_t, design_out_t): the base shell's, or the
 # design's own with its shell (lemp sets DESIGN_PKG = design_pkg.sv)
 DESIGN_PKG ?= $(APP_DSP_DIR)/design_pkg.sv
-SV_SRC  = $(APP_DSP_DIR)/llrf_shell_pkg.sv $(DESIGN_PKG) $(GEN_DIR)/llrf_shell_regmap_pkg.sv
+SV_SRC  = $(LOCALBUS_DIR)/localbus_pkg.sv $(APP_DSP_DIR)/llrf_shell_pkg.sv $(DESIGN_PKG) $(GEN_DIR)/llrf_shell_regmap_pkg.sv
 SV_SRC += $(addprefix $(APP_DSP_DIR)/, monitor_inlk.sv arc_inlk.sv loop_ctrl.sv)
-SV_SRC += $(addprefix $(APP_DSP_DIR)/, lb_xdomain.sv lb_rd_mux.sv rx_chain.sv tx_chain.sv cic_waves.sv diag.sv loops.sv)
+SV_SRC += $(addprefix $(LOCALBUS_DIR)/, lb_xdomain.sv lb_rd_mux.sv)
+SV_SRC += $(addprefix $(APP_DSP_DIR)/, rx_chain.sv tx_chain.sv cic_waves.sv diag.sv loops.sv)
 SV_SRC += $(DESIGN_SV_SRC) $(GEN_DIR)/llrf_shell_regs.sv $(SHELL_SRC)
 
-$(GEN_DIR)/%_regmap_pkg.sv $(GEN_DIR)/%_regs.sv $(GEN_DIR)/%.json: $(REGMAP_PY) $(DESIGN_PY)
+$(GEN_DIR)/%_regmap_pkg.sv $(GEN_DIR)/%_regs.sv $(GEN_DIR)/%.json: $(REGMAP_PY) $(USPAS_LLRF_DIR)/regdecl.py $(DESIGN_PY)
 	$(PYTHON) $(REGMAP_PY) $(addprefix -d ,$(DESIGN_PY)) -o $(GEN_DIR)
 
 $(MODULE).json: $(GEN_DIR)/$(MODULE).json

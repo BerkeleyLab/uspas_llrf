@@ -15,11 +15,11 @@
 [sst_vpaned_height] 267
 @28
 TOP.marble_zest_frame.m_lb_clk
-TOP.marble_zest_frame.m_lb_read
-TOP.marble_zest_frame.m_lb_write
+TOP.marble_zest_frame.marble_inst.m_lb_read
+TOP.marble_zest_frame.marble_inst.m_lb_write
 @22
-TOP.marble_zest_frame.m_lb_addr[23:0]
-TOP.marble_zest_frame.m_lb_wdata[31:0]
+TOP.marble_zest_frame.marble_inst.m_lb_addr[23:0]
+TOP.marble_zest_frame.marble_inst.m_lb_wdata[31:0]
 TOP.marble_zest_frame.marble_inst.ether_gmii_i.idata[7:0]
 @28
 TOP.marble_zest_frame.lb_write_0

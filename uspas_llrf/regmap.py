@@ -1,5 +1,7 @@
 """llrf_shell register map: declaration, address allocation and generated
-outputs (plan §2.4). Replaces newad for llrf_shell and marble_bsp (--bsp).
+outputs (plan §2.4). Replaces newad for llrf_shell; the declaration classes
+and the allocation are in regdecl.py, shared with marble_bsp's map
+(marble_bsp/bsp_regmap.py).
 
 The base map is base_regs() (rw registers), base_status() (status words),
 base_blocks() (readback windows) and base_aliases(). A design extends the
@@ -20,9 +22,6 @@ Outputs, written by the command line below:
   and the readback mux over every window;
 - llrf_shell.json: the whole register map (leep schema).
 
-With --bsp it writes marble_bsp's register file (marble_bsp_regs.v, plain
-Verilog) and marble_bsp.json instead (bsp_map()).
-
 rw register addresses are allocated as newad did (newad.py -l -m -w 17
 -b 0x11000): largest tables first, then by name.
 
@@ -36,13 +35,17 @@ import os
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
-from typing import Optional
+
+try:
+    from . import regdecl
+except ImportError:  # run as a script (the design build): regdecl.py is next to it
+    import regdecl
 
 # register domain -> localbus copy in llrf_shell (data_xdomain from lb_clk)
 DOMAINS = {'lb': 'lb', 'dsp': 'lb_dsp', 'dac': 'lb_dac', 'evr': 'lb_evr'}
-LB_HI = 17           # localbus address MSB (newad -w)
+LB_HI = regdecl.LB_HI
 RW_BASE = 0x11000    # rw register window, mirrored for readback
-MIRROR_MAX_AW = 5    # registers and tables up to 2^5 entries are mirrored
+MIRROR_MAX_AW = regdecl.MIRROR_MAX_AW
 N_DRIVE = 2
 N_ADC = 8
 SIG_BUF_AW = 11      # signal buffer depth 2^SIG_BUF_AW (D1); designs may override
@@ -105,66 +108,16 @@ class InlkFaultMode(IntEnum):
 
 
 @dataclass
-class Reg:
-    """One rw register (aw == 0) or register table (aw > 0, a dpram).
-
-    kind: 'rw' holds the written value; 'strobe' is high for one cycle
-    after the write (newad single-cycle).
-    inst: block instance that takes the register as a member of its config
-    struct <inst>_cfg_t (llrf_shell_pkg.sv), or as a table port; the member
-    (port) name is the register name without the '<inst>_' prefix.
-    index: element of an instance array: the register is member port of
-    cfg_<domain>.<inst>[index] and is named <inst><index>_<port> (D21:
-    loopN_<port>) or <inst>_<index>_<port> (LEMP's trig_N_<port>).
-    enum: IntEnum of the register (or table entry) encoding.
-    init: value the firmware writes at boot (init_llrf.c); None: not written.
-    The model overrides it with values derived from the DSP configuration.
-    """
-    name: str
-    width: int = 1
+class Reg(regdecl.Reg):
+    """A shell register (regdecl.Reg). domain: one of DOMAINS, 'dsp' unless
+    given. inst: the config struct <inst>_cfg_t is in llrf_shell_pkg.sv.
+    init: value the firmware writes at boot (init_llrf.c); the model
+    overrides it with values derived from the DSP configuration."""
     domain: str = 'dsp'
-    kind: str = 'rw'
-    signed: bool = False
-    aw: int = 0
-    inst: Optional[str] = None
-    index: Optional[int] = None
-    enum: Optional[type[IntEnum]] = None
-    init: Optional[int] = None
-    description: str = ''
 
     def __post_init__(self):
         assert self.domain in DOMAINS, (self.name, self.domain)
-        assert self.kind in ('rw', 'strobe'), (self.name, self.kind)
-        assert not (self.aw and self.kind != 'rw'), self.name
-        assert not self.inst or self.name.startswith(self.prefix), self.name
-        assert self.index is None or (self.inst and not self.aw), self.name
-        assert not (self.init is not None and (self.aw or self.kind != 'rw')), self.name
-        if self.enum is not None:
-            for e in self.enum:
-                self.value(e)
-        if self.init is not None:
-            self.init = self.value(self.init)
-
-    @property
-    def prefix(self):
-        if self.index is None:
-            return f'{self.inst}_'
-        p = f'{self.inst}{self.index}_'
-        return p if self.name.startswith(p) else f'{self.inst}_{self.index}_'
-
-    @property
-    def port(self):
-        assert self.inst is not None, self.name
-        return self.name[len(self.prefix):]
-
-    def value(self, v):
-        """v as the register holds it: an int (or enum member) in range."""
-        v = self.enum(v) if self.enum else int(v)
-        lo, hi = (-(1 << (self.width - 1)), 1 << (self.width - 1)) if self.signed else (0, 1 << self.width)
-        if not lo <= v < hi:
-            raise ValueError(f"{self.name}: {v} does not fit {'signed' if self.signed else 'unsigned'}"
-                             f" {self.width} bits")
-        return v
+        super().__post_init__()
 
 
 def loop_reg(n, port, width=1, **kw):
@@ -268,56 +221,19 @@ def base_regs():
 
 
 @dataclass
-class Status:
-    """Read-only status word at addr, in a 16-word bank. 'lb' banks hold
-    lb_clk values and are registered on lb_read; the 'dsp' bank holds dsp_clk
-    values, read through jit_rad_gateway (prefill, then read)."""
-    name: str
-    width: int
-    addr: int
-    domain: str = 'lb'
-    signed: bool = False
-    description: str = ''
+class Status(regdecl.Status):
+    """A shell status word (regdecl.Status). 'lb' banks hold lb_clk values
+    and are registered on lb_read; the 'dsp' bank holds dsp_clk values, read
+    through jit_rad_gateway (prefill, then read)."""
 
     def __post_init__(self):
         assert self.domain in ('lb', 'dsp'), (self.name, self.domain)
-        assert 0 < self.width <= 32, self.name
+        super().__post_init__()
 
 
-@dataclass
-class Block:
-    """Readback window [base, base + 2^aw) of a block (memory or flag word).
-    The shell drives port (port[index] for arrays) with the 32-bit word.
-    write: the window is also written (lb_clk domain); the register file
-    then outputs the write strobe wr_<port without rd_> ([index])."""
-    name: str
-    base: int
-    aw: int
-    width: int
-    port: str
-    index: Optional[int] = None
-    signed: bool = False
-    description: str = ''
-    write: bool = False
-
-    def __post_init__(self):
-        assert self.base % (1 << self.aw) == 0, self.name
-        assert self.port.startswith('rd_'), self.name
-
-    @property
-    def wr_port(self):
-        return 'wr_' + self.port[len('rd_'):]
-
-
-@dataclass
-class Alias:
-    """Register map entry over (part of) a window, with no decode of its own."""
-    name: str
-    base: int
-    aw: int
-    width: int
-    signed: bool = False
-    description: str = ''
+# readback windows and aliases: nothing shell-specific
+Block = regdecl.Block
+Alias = regdecl.Alias
 
 
 def base_status():
@@ -408,11 +324,7 @@ def base_aliases():
 
 
 @dataclass
-class RegMap:
-    regs: list
-    status: list
-    blocks: list
-    aliases: list
+class RegMap(regdecl.RegMap):
     sig_buf_aw: int = SIG_BUF_AW
 
 
@@ -439,47 +351,13 @@ def insert_after(regs, name, new):
     return regs
 
 
-def check(regs):
-    names = [r.name for r in regs]
-    dup = sorted({n for n in names if names.count(n) > 1})
-    assert not dup, f"duplicate registers {dup}"
-    for inst, cfg in inst_cfgs(regs).items():
-        assert len({r.domain for rs in cfg for r in rs}) == 1, f"instance {inst} spans domains"
-        ports = [sorted(r.port for r in rs) for rs in cfg]
-        assert all(p == ports[0] for p in ports), f"elements of instance {inst} differ"
-
-
-def inst_cfgs(regs):
-    """{inst: [registers of element 0, element 1, ...]} of the config
-    struct members (tables excluded); one element unless indexed."""
-    cfg = {}
-    for r in regs:
-        if r.inst and not r.aw:
-            cfg.setdefault(r.inst, {}).setdefault(r.index, []).append(r)
-    for inst, el in cfg.items():
-        assert list(el) == [None] or sorted(el) == list(range(len(el))), f"instance {inst}: indices {list(el)}"
-    return {inst: [el[k] for k in sorted(el, key=lambda k: k or 0)] for inst, el in cfg.items()}
+check = regdecl.check
+inst_cfgs = regdecl.inst_cfgs
 
 
 def allocate(regs, base=RW_BASE):
-    """Addresses as newad assigns them: largest tables first, then by name,
-    each naturally aligned; the mirror covers the registers and tables of up
-    to 2^MIRROR_MAX_AW entries. Returns ({name: addr}, mirror_base, mirror_aw)."""
-    order = sorted(sorted(regs, key=lambda r: r.name), key=lambda r: r.aw, reverse=True)
-    small = [r for r in order if r.aw <= MIRROR_MAX_AW]
-    mirror_aw = sum(1 << r.aw for r in small).bit_length()
-    mirror_base = None
-    addr = {}
-    for r in order:
-        size = 1 << r.aw
-        if mirror_base is None and r.aw <= MIRROR_MAX_AW:
-            base = -(-base >> mirror_aw) << mirror_aw
-            mirror_base = base
-        base = -(-base >> r.aw) << r.aw
-        addr[r.name] = base
-        base += size
-    assert mirror_base is not None, "no register to mirror"
-    return addr, mirror_base, mirror_aw
+    """regdecl.allocate(), from the shell's rw window by default."""
+    return regdecl.allocate(regs, base)
 
 
 def regmap_json(regs):
@@ -573,12 +451,7 @@ def pkg_sv(m, source):
     return "".join(out)
 
 
-def ext32(expr, width, signed):
-    """expr (width bits) extended to 32 bits."""
-    if width == 32:
-        return expr
-    fill = f"{{{32 - width}{{{expr}[{width - 1}]}}}}" if signed else f"{32 - width}'b0"
-    return f"{{{fill}, {expr}}}"
+ext32 = regdecl.ext32
 
 
 def decode_sv(r, addr):
@@ -700,99 +573,6 @@ def regs_sv(m, source):
     return "".join(out)
 
 
-# --- marble_bsp (marble_bsp/marble_bsp.v, localbus segment 1): registers,
-# status words and windows declared like the shell's, replacing newad
-
-BSP_BASE = 0x40000   # localbus segment 1: lb_addr[21:18] == 1; lb_addr is the 18-bit offset
-
-
-def bsp_map():
-    """Register map of marble_bsp. Everything is in lb_clk, so one 'lb' domain."""
-    regs = [Reg('gt_soft_reset', domain='lb'), Reg('gt_rx_slide_req', domain='lb')]
-    # bank at offset 0x2000, written by marble_bsp.v (mac_status is aliased
-    # mac_status_r in the JSON, as it was); gt_rx_aligned keeps the JSON width
-    # of 32 bits that the old scan of the Verilog gave it, for compatibility
-    status = [Status('mac_status_r', 8, 0x2001),
-              Status('gt_rx_clk_frequency', 28, 0x2002),
-              Status('gt_refclk_frequency', 28, 0x2003),
-              Status('gt_rx_resetdone', 1, 0x2004),
-              Status('gt_rx_aligned', 32, 0x2005),
-              Status('evr_dsp_phsdiff', 13, 0x2006, signed=True),
-              Status('gt_rx_reset_cnt', 32, 0x2007)]
-    # the mailbox and the housekeeping buffer, wired in marble_bsp.v
-    blocks = [Block('marble_mbox_buf', 0x1000, 11, 8, 'rd_marble_mbox_buf'),
-              Block('bsp_info_buf', 0x3000, 12, 8, 'rd_bsp_info_buf')]
-    check(regs)
-    return RegMap(regs, status, blocks, [])
-
-
-def bsp_json(m):
-    """marble_bsp.json: the leep entries, at BSP_BASE plus the offsets. Only the
-    registers have a (empty) description, as in the newad version."""
-    addr, _, _ = allocate(m.regs, 0)
-    j = {r.name: {'access': 'rw', 'addr_width': 0, 'base_addr': BSP_BASE + addr[r.name],
-                  'data_width': r.width, 'description': r.description, 'sign': 'unsigned'} for r in m.regs}
-    for st in m.status:
-        j[st.name] = {'access': 'r', 'addr_width': 0, 'base_addr': BSP_BASE + st.addr,
-                      'data_width': st.width, 'sign': 'signed' if st.signed else 'unsigned'}
-    for b in m.blocks:
-        j[b.name] = {'access': 'r', 'addr_width': b.aw, 'base_addr': BSP_BASE + b.base,
-                     'data_width': b.width, 'sign': 'signed' if b.signed else 'unsigned'}
-    return j
-
-
-def bsp_regs_v(m, source):
-    """marble_bsp_regs.v (plain Verilog, no sv2v): the rw registers with their
-    readback mirror, the status bank and the readback mux, all in lb_clk.
-    Window data of the blocks come in as rd_<name> ports; the mailbox window
-    is read through the unregistered bypass in marble_bsp.v, so its port is
-    tied low there."""
-    addr, _, mirror_aw = allocate(m.regs, 0)
-    banks = sorted({st.addr >> 4 for st in m.status})
-    win = [(f'status_bank_{b:x}', b << 4, 4, f'status_bank_{b:x}') for b in banks]
-    win += [('mirror', 0, mirror_aw, 'mirror_out')]
-    win += [(b.name, b.base, b.aw, b.port) for b in m.blocks]
-    spans = sorted((base, base + (1 << aw), name) for name, base, aw, _ in win)
-    for (_, end, a), (start, _, b) in zip(spans, spans[1:]):
-        assert end <= start, f"readback windows {a} and {b} overlap"
-    io = ["    input lb_clk,", f"    input [{LB_HI}:0] lb_addr,", "    input lb_write,", "    input lb_read,",
-          "    input [31:0] lb_wdata,", "    output [31:0] lb_rdata,"]
-    io += [f"    output [{r.width - 1}:0] {r.name}," for r in m.regs]
-    io += [f"    input {'signed ' if st.signed else ''}[{st.width - 1}:0] {st.name}," for st in m.status]
-    io += [f"    input [31:0] {b.port}," for b in m.blocks]
-    io[-1] = io[-1].rstrip(',')
-    out = [f"// Generated by uspas_llrf/regmap.py from {source}; do not edit.\n",
-           "// rw registers (with the readback mirror), the status bank and the readback mux.\n",
-           "module marble_bsp_regs (\n", "\n".join(io), "\n);\n\n", "wire [31:0] lb_data = lb_wdata;\n"]
-    for r in m.regs:
-        hit = f"(lb_addr[{LB_HI}:0] == {LB_HI + 1}'h{addr[r.name]:x})"
-        out.append(f"wire we_{r.name} = lb_write & {hit};\n"
-                   f"reg [{r.width - 1}:0] {r.name}_q = 0;\n"
-                   f"always @(posedge lb_clk) if (we_{r.name}) {r.name}_q <= lb_data[{r.width - 1}:0];\n"
-                   f"assign {r.name} = {r.name}_q;\n")
-    out.append(f"\n// readback mirror of the rw registers\nwire [31:0] mirror_out;\n"
-               f"wire mirror_write = lb_write & (lb_addr[{LB_HI}:{mirror_aw}] == 0);\n"
-               f"dpram #(.aw({mirror_aw}), .dw(32)) mirror (\n"
-               f"    .clka(lb_clk), .addra(lb_addr[{mirror_aw - 1}:0]), .dina(lb_data), .wena(mirror_write), .douta(),\n"
-               f"    .clkb(lb_clk), .addrb(lb_addr[{mirror_aw - 1}:0]), .doutb(mirror_out));\n")
-    for bank in banks:
-        cases = "".join(f"        4'h{st.addr & 15:x}: status_bank_{bank:x} <= {ext32(st.name, st.width, st.signed)};\n"
-                        for st in m.status if st.addr >> 4 == bank)
-        out.append(f"\nreg [31:0] status_bank_{bank:x} = 0;\n"
-                   f"always @(posedge lb_clk) if (lb_read) begin\n    case (lb_addr[3:0])\n{cases}"
-                   f"        default: status_bank_{bank:x} <= 32'hdeadface;\n    endcase\nend\n")
-    # same as llrf_dsp/lb_rd_mux.sv, in Verilog: the address is registered with
-    # lb_read and the data one read cycle later; nothing hit reads 32'hfaceface
-    hits = "".join(f"    if ((lb_addr_d1 >> {aw}) == (18'h{base:05x} >> {aw})) lb_rdata_r <= {expr};  // {name}\n"
-                   for name, base, aw, expr in win)
-    out.append(f"\n// readback over the windows (llrf_dsp/lb_rd_mux.sv, in Verilog)\n"
-               f"reg [{LB_HI}:0] lb_addr_d1 = 0;\nreg [31:0] lb_rdata_r = 0;\n"
-               f"always @(posedge lb_clk) if (lb_read) begin\n    lb_addr_d1 <= lb_addr;\n"
-               f"    lb_rdata_r <= 32'hfaceface;\n{hits}end\n"
-               f"assign lb_rdata = lb_rdata_r;\n\nendmodule\n")
-    return "".join(out)
-
-
 def design_file(design):
     """designs/<design>/design.py, or None if the design uses the base map."""
     if design is None:
@@ -843,19 +623,9 @@ def main():
     parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     parser.add_argument('-d', '--design', help='design.py (default: base map)')
     parser.add_argument('-o', '--outdir', required=True, help='output directory')
-    parser.add_argument('--bsp', action='store_true',
-                        help='marble_bsp map instead: marble_bsp_regs.v and marble_bsp.json')
     args = parser.parse_args()
     source = args.design or 'base_regs()'
     os.makedirs(args.outdir, exist_ok=True)
-    if args.bsp:
-        m = bsp_map()
-        with open(os.path.join(args.outdir, 'marble_bsp_regs.v'), 'w') as f:
-            f.write(bsp_regs_v(m, 'bsp_map()'))
-        with open(os.path.join(args.outdir, 'marble_bsp.json'), 'w') as f:
-            json.dump(bsp_json(m), f, sort_keys=True, indent=4, separators=(',', ': '))
-            f.write('\n')
-        return
     m = load_map(args.design)
     for fname, text in (('llrf_shell_regmap_pkg.sv', pkg_sv(m, source)),
                         ('llrf_shell_regs.sv', regs_sv(m, source))):

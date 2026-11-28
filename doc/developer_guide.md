@@ -15,7 +15,7 @@ Required system & FPGA tools:
 - **Verilator** (v5.038+ tested) or **Icarus Verilog** (v12.0 tested)
 - **cocotb** (v2.0.1)
 - **Yosys** (for synthesis & CDC checks)
-- **sv2v** (v0.0.12-19-g7808819 in CI; v0.0.12 and v0.0.13 give identical output): converts the SystemVerilog shells (`llrf_dsp/llrf_shell.sv`, `designs/lemp/llrf_shell.sv`, `llrf_dsp/*.sv`) into `llrf_shell_expand.v` for Yosys (CDC) and the testbenches. Vivado reads the SystemVerilog directly, from the merged source list (`top/<design>/marble_zest_top.f`)
+- **sv2v** (v0.0.12-19-g7808819 in CI; v0.0.12 and v0.0.13 give identical output): converts the SystemVerilog shells (`llrf_dsp/llrf_shell.sv`, `designs/lemp/llrf_shell.sv`, `llrf_dsp/*.sv`, `localbus/*.sv`) into `llrf_shell_expand.v` for Yosys (CDC) and the testbenches. Vivado reads the SystemVerilog directly, from the merged source list (`top/<design>/marble_zest_top.f`)
 - **Xilinx Vivado 2022.1+** (for bitstream synthesis and `top_sim`)
 - Submodules: LBNL `submodules/bedrock` (must be initialized: `git submodule update --init --recursive`)
 
@@ -189,9 +189,10 @@ uspas_llrf/
 │   ├── dsp_core.v             # Baseband PI feedback controller with CORDIC polar/rectangular transforms
 │   ├── cic_waves.sv           # CIC decimation filters, multi-channel circular waveform capture buffer & fast interlocks
 │   └── pulse_gen.v            # Trigger and gating pulse generation
+├── localbus/                  # Localbus RTL shared by the shell, the BSP and the SoC: request types (localbus_pkg.sv), clock-domain copies (lb_xdomain.sv), readback mux (lb_rd_mux.sv)
 ├── marble_bsp/                # Marble FPGA board support package (Local Bus, Packet Badger UDP/Ethernet, EVR timing, MMC)
 ├── soc/
-│   ├── common/                # PicoRV32 RISC-V soft-core SoC (system.v, firmware, sim/, top_sim/, synth/)
+│   ├── common/                # PicoRV32 RISC-V soft-core SoC (system.sv, firmware, sim/, top_sim/, synth/)
 │   └── <design>/              # Per-design firmware: design.mk, settings_design.h, init_zest.c, init_marble.c
 ├── top/
 │   ├── common/                # Top-level FPGA integration (`marble_zest_top.sv`), top_rules.mk, Vivado TCL, topsim

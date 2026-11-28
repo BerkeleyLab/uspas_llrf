@@ -11,28 +11,25 @@
 //   2+ design IP (top/<design>/design_mid.vh; segment 2 is read when the
 //      design defines DESIGN_LB_SEG2)
 
-// localbus master declaration, driven by badger (located inside marble_bsp)
+// localbus master: badger (inside marble_bsp), the whole bus (localbus_pkg.sv)
 wire        m_lb_clk;
-wire        m_lb_write;
-wire        m_lb_read;
-wire        m_lb_rvalid;
-wire [23:0] m_lb_addr;
-wire [31:0] m_lb_wdata;
+localbus_pkg::lb_bus_req_t m_lb_req;
 wire [31:0] m_lb_rdata;
-wire        m_lb_prefill;
 wire [7:0]  mac_status;
 
 assign clk = m_lb_clk;
-wire lb_prefill = m_lb_prefill;
 
-// localbus declaration
+// localbus: the SoC merges badger's requests with its CPU's; the segments
+// below decode lb_merge_req by field
 wire lb_clk = clk;
-wire lb_write;
-wire lb_read;
-wire lb_rvalid;
-wire [21:0] lb_addr;
-wire [31:0] lb_wdata;
+localbus_pkg::lb_bus_req_t lb_merge_req;
 wire [31:0] lb_rdata;
+wire        lb_write   = lb_merge_req.write;
+wire        lb_read    = lb_merge_req.read;
+wire        lb_rvalid  = lb_merge_req.rvalid;
+wire        lb_prefill = lb_merge_req.prefill;  // badger's, through the SoC
+wire [21:0] lb_addr    = lb_merge_req.addr;
+wire [31:0] lb_wdata   = lb_merge_req.wdata;
 
 wire rst;
 wire [68:0] mem_packed_fwd;
@@ -70,7 +67,6 @@ assign ext_irq = 4'b0;
 wire        dsp_clk;  // the shell's; the SoC syncs the external trigger to it
 system #(
     .LB_READ_DELAY(LB_READ_DELAY),
-    .LB_ADW(22),
     .SYSTEM_HEX_PATH(SOC_IMAGE)  // set by the file that includes this one
 ) system_inst (
     .clk            (clk),
@@ -104,18 +100,10 @@ system #(
     .uart_tx        (UART_TX),
     .uart_rx        (UART_RX),
     .trap           (trap ),
-    .lb_write       (m_lb_write),
-    .lb_read        (m_lb_read),
-    .lb_addr        (m_lb_addr[21:0]),
-    .lb_wdata       (m_lb_wdata),
+    .lb_req         (m_lb_req),
     .lb_rdata       (m_lb_rdata),
-    .lb_rvalid      (m_lb_rvalid),
-    .lb_merge_write (lb_write),
-    .lb_merge_read  (lb_read),
-    .lb_merge_addr  (lb_addr),
-    .lb_merge_wdata (lb_wdata),
+    .lb_merge_req   (lb_merge_req),
     .lb_merge_rdata (lb_rdata),
-    .lb_merge_rvalid(lb_rvalid),
     .rst            (rst),
     .mem_packed_fwd (mem_packed_fwd),
     .mem_packed_ret (mem_packed_ret),
@@ -199,7 +187,7 @@ assign slow_permit_in  = 1'b1;
 assign arc_permit_in   = 3'b0;
 `endif
 // the shell's localbus: segment 0's strobes, as one lb_req_t
-llrf_shell_pkg::lb_req_t lb_req_0;
+localbus_pkg::lb_req_t lb_req_0;
 assign lb_req_0 = '{write: lb_write_0, read: lb_read_0, rvalid: lb_rvalid, prefill: lb_prefill,
                     addr: lb_addr[17:0], wdata: lb_wdata};
 // the shell's design I/O (design_pkg): design_mid.vh drives design_in and
@@ -241,6 +229,9 @@ llrf_shell #(
 // ----------------------------------
 // Marble Board Support (MMC, Badger, GT, etc.), @ lb_base_1
 // ---------------------------------
+localbus_pkg::lb_req_t lb_req_1;
+assign lb_req_1 = '{write: lb_write_1, read: lb_read_1, rvalid: lb_rvalid, prefill: lb_prefill,
+                    addr: lb_addr[17:0], wdata: lb_wdata};
 marble_bsp #(
     .DSP_FREQ_MHZ       (`DSP_FREQ_MHZ),
     .IP(IP), .MAC(MAC),
@@ -277,21 +268,12 @@ marble_bsp #(
     .gt_rxclk       (gt_rxclk     ),
 
     .m_lb_clk       (m_lb_clk      ),
-    .m_lb_addr      (m_lb_addr     ),
-    .m_lb_write     (m_lb_write    ),
-    .m_lb_read      (m_lb_read     ),
-    .m_lb_wdata     (m_lb_wdata    ),
+    .m_lb_req       (m_lb_req      ),
     .m_lb_rdata     (m_lb_rdata    ),
-    .m_lb_rvalid    (m_lb_rvalid   ),
-    .m_lb_prefill   (m_lb_prefill  ),
 
     .lb_clk         (lb_clk        ),
-    .lb_addr        (lb_addr[17:0] ),
-    .lb_write       (lb_write_1    ),
-    .lb_read        (lb_read_1     ),
-    .lb_wdata       (lb_wdata      ),
+    .lb_req         (lb_req_1      ),
     .lb_rdata       (lb_rdata_1    ),
-    .lb_rvalid      (lb_rvalid     ),
 
     .evr_gt_rxn     (MGT_RX_6_N    ),
     .evr_gt_rxp     (MGT_RX_6_P    ),

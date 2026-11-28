@@ -247,7 +247,8 @@ def test_inst_array(tmp_path):
     if sv2v is None:
         pytest.skip("sv2v not found")
     typedef = "    typedef struct packed { logic [31:0] width; logic [31:0] delay; } trg_cfg_t;\n"
-    files = {'llrf_shell_pkg.sv': PKG.read_text().replace("endpackage", typedef + "endpackage"),
+    files = {'localbus_pkg.sv': (TOP / 'localbus' / 'localbus_pkg.sv').read_text(),
+             'llrf_shell_pkg.sv': PKG.read_text().replace("endpackage", typedef + "endpackage"),
              'llrf_shell_regmap_pkg.sv': pkg, 'llrf_shell_regs.sv': regs}
     for name, text in files.items():
         (tmp_path / name).write_text(text)

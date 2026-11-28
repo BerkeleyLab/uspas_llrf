@@ -56,7 +56,7 @@ module llrf_shell
     input wire [1:0]          gt_rxcharisk,
 
     // External trigger interface: dsp_clk domain (the SoC synchronizes the
-    // selected pin, soc/common/system.v)
+    // selected pin, soc/common/system.sv)
     input wire           ext_trigger,
 
     // Design I/O (design_pkg): interlock_wrapper, PMOD triggers, SSSB, EVR
