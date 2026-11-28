@@ -98,6 +98,23 @@ package llrf_shell_pkg;
         logic [31:0] width;        // dsp clocks high
         logic [31:0] delay;        // dsp clocks after global_delay
     } trig_cfg_t;                  // triggers (LEMP): cfg_dsp.trig[n], registers trig_N_*
+
+    // the shell's external permits and ARC detector I/O, which a design with
+    // the hardware carries in its design_in/design_out (design_pkg's
+    // to_permits and from_permits; ALSU: designs/alsu/design_pkg.sv)
+    typedef struct packed {
+        logic       drive_permit;  // from RF drive control
+        logic       slow_permit;   // from the master interlock PLC
+        logic [2:0] arc_permit;    // from the ARC detectors
+    } permit_in_t;
+
+    typedef struct packed {
+        logic       fast_permit;   // to RF drive control and the master interlock PLC
+        logic       evg_permit;    // to the EVG
+        logic       hpa_permit;    // to the HPA (oscillation protection)
+        logic [2:0] arc_test;      // to the ARC detectors: self-test
+        logic       arc_reset;     //   and remote reset
+    } permit_out_t;
 endpackage
 
 `default_nettype wire

@@ -1,21 +1,20 @@
 // ALSU board IO, included at the end of marble_zest_mid.vh.
-// Enabled by the DESIGN_OWNS_* and DESIGN_SOC_EXPANSION defines in
+// Enabled by the DESIGN_OWNS_PMOD* and DESIGN_SOC_EXPANSION defines in
 // top/alsu/Makefile.
 
-assign design_in = '0;  // the base shell: no design I/O
+// The shell's design I/O (designs/alsu/design_pkg.sv): the FO board's
+// permits on PMOD2 and the ARC detectors on PMOD1
+assign design_in = '{drive_permit: PMOD2[7], slow_permit: PMOD2[6], arc_permit: PMOD1[6:4]};
 
 // PMOD1: ARC detectors
-assign arc_permit_in = PMOD1[6:4];
-assign PMOD1[2:0]    = arc_test_out;
-assign PMOD1[3]      = arc_reset_out;
+assign PMOD1[2:0] = design_out.arc_test;
+assign PMOD1[3]   = design_out.arc_reset;
 
-// PMOD2: FO board
-assign drive_permit_in = PMOD2[7];
-assign slow_permit_in  = PMOD2[6];
-assign PMOD2[3]        = fast_permit_out;
-assign PMOD2[2]        = fast_rf_permit_out;
-assign PMOD2[1]        = evg_permit_out;
-assign PMOD2[0]        = hpa_permit_out;
+// PMOD2: FO board (the fast permit to RF drive control and to the PLC)
+assign PMOD2[3] = design_out.fast_permit;
+assign PMOD2[2] = design_out.fast_permit;
+assign PMOD2[1] = design_out.evg_permit;
+assign PMOD2[0] = design_out.hpa_permit;
 
 // --------------------------------------------------------------
 //  UART1 on the SoC expansion port, does Modbus-RTU over RS485 on

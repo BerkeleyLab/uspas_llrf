@@ -36,19 +36,6 @@ module llrf_shell
     input wire           dac_clk,
     output dac_t [1:0]         dac_out,       // DAC A in dac_out[0], B in dac_out[1]
 
-    // Interlock interface
-    input wire           drive_permit_in,     // From RF Drive Control
-    input wire           slow_permit_in,      // From Master Interlock PLC
-    output logic         fast_permit_out,     // To RF Drive Control
-    output logic         fast_rf_permit_out,  // To Master Interlock PLC
-    output logic [0:0]         evg_permit_out,      // To EVG
-    output logic [0:0]         hpa_permit_out,      // To HPA (Oscillation Protection)
-
-    // ARC Interlock interface
-    input wire [2:0]          arc_permit_in,
-    output logic [2:0]         arc_test_out,
-    output logic         arc_reset_out,
-
     output logic         trig_out,
     // GT transceiver interface
     input wire           gt_rxclk,
@@ -75,6 +62,14 @@ wire              lb_prefill = lb_req.prefill;
 wire [DW*N_ADC-1:0] adc_data_in = adc_in;  // the same bits, ADC 0 in the LSBs
 logic [DW-1:0] dac_data_a_out, dac_data_b_out;
 assign dac_out = {dac_data_b_out, dac_data_a_out};
+
+// no external permits or ARC detectors on LEMP (its interlocks are
+// interlock_wrapper's, design_in.intlk_latch): the permits are held on and the
+// ARC inputs off, as the base shell's design_pkg holds them
+wire drive_permit_in = 1'b1;
+wire slow_permit_in = 1'b1;
+wire [2:0] arc_permit_in = 3'b000;
+logic [0:0] evg_permit_out, hpa_permit_out;
 localparam int NI = design_pkg::NI;
 wire [NI-1:0]     intlk_latch_in = design_in.intlk_latch;
 wire              sssb_alarm = design_in.sssb_alarm;
@@ -180,8 +175,6 @@ assign hpa_permit_out = hpa_osc_permit;
 assign internal_permit_out = hpa_osc_permit && inlk_arc_permit;
 wire [0:0] sum_drive_enable = internal_permit_out && external_permit_in;
 
-assign fast_permit_out = internal_permit_out;
-assign fast_rf_permit_out = internal_permit_out;
 // per-drive registers, to the loops block
 wire [N_DRIVE-1:0] soft_drive_enable = {cfg_dsp.soft_drive1_enable, cfg_dsp.soft_drive0_enable};
 wire [N_DRIVE-1:0] drv_pulse_mode = {cfg_dsp.drv1_pulse_mode, cfg_dsp.drv0_pulse_mode};
@@ -310,8 +303,8 @@ diag #(
     .inlk_inlk_mode        (inlk_inlk_mode),
     .inlk_inlk_mode_addr   (inlk_inlk_mode_addr),
     .arc_permit_in         (arc_permit_in),
-    .arc_test_out          (arc_test_out),
-    .arc_reset_out         (arc_reset_out),
+    .arc_test_out          (),
+    .arc_reset_out         (),
     .cbuf_sync             (cbuf_sync),
     .inlk_arc_permit       (inlk_arc_permit),
     .sig_buf_count         (sig_buf_count),

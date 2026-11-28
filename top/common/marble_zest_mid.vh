@@ -175,23 +175,12 @@ wire [15:0] dac_b_out = dac_out[1];
 wire gt_rxclk;
 wire [1:0] gt_rxcharisk;
 wire [15:0] gt_rxdata;
-// Interlock IO: design_mid.vh connects these to pins when the design defines
-// DESIGN_OWNS_PERMITS; otherwise the permits are held on and the ARC inputs off
-wire       drive_permit_in, slow_permit_in;
-wire       fast_permit_out, fast_rf_permit_out, evg_permit_out, hpa_permit_out;
-wire [2:0] arc_permit_in, arc_test_out;
-wire       arc_reset_out;
-`ifndef DESIGN_OWNS_PERMITS
-assign drive_permit_in = 1'b1;
-assign slow_permit_in  = 1'b1;
-assign arc_permit_in   = 3'b0;
-`endif
 // the shell's localbus: segment 0's strobes, as one lb_req_t
 localbus_pkg::lb_req_t lb_req_0;
 assign lb_req_0 = '{write: lb_write_0, read: lb_read_0, rvalid: lb_rvalid, prefill: lb_prefill,
                     addr: lb_addr[17:0], wdata: lb_wdata};
 // the shell's design I/O (design_pkg): design_mid.vh drives design_in and
-// uses design_out
+// uses design_out (ALSU: the external permits and ARC detectors)
 design_pkg::design_in_t  design_in;
 design_pkg::design_out_t design_out;
 llrf_shell #(
@@ -206,15 +195,6 @@ llrf_shell #(
     .dac_clk        (dac_clk_out),
     .dac_out        (dac_out),
 
-    .drive_permit_in    (drive_permit_in),
-    .slow_permit_in     (slow_permit_in),
-    .fast_permit_out    (fast_permit_out),
-    .fast_rf_permit_out (fast_rf_permit_out),
-    .evg_permit_out     (evg_permit_out),
-    .hpa_permit_out     (hpa_permit_out),
-    .arc_permit_in      (arc_permit_in),
-    .arc_test_out       (arc_test_out),
-    .arc_reset_out      (arc_reset_out),
     // to EVR
     .gt_rxclk        (gt_rxclk),
     .gt_rxdata       (gt_rxdata),

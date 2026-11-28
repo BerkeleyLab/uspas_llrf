@@ -33,13 +33,7 @@ module test_llrf_shell #(
     // ---------------------
     input                gt_rxclk,
     input [15:0]         gt_rxdata,
-    input [1:0]          gt_rxcharisk,
-
-    // ---------------------
-    // ARC detector outputs
-    // ---------------------
-    output [2:0]         arc_test_out,
-    output               arc_reset_out
+    input [1:0]          gt_rxcharisk
 );
 
     logic [N_ADC*DW-1:0] adc_data_in;
@@ -70,12 +64,6 @@ module test_llrf_shell #(
         .adc_in         (adc_data_in),
         .dac_clk,
         .dac_out,
-
-        .drive_permit_in (1'b1),
-        .slow_permit_in  (1'b1),
-        .arc_permit_in   (3'b111),
-        .arc_test_out,
-        .arc_reset_out,
 
         .gt_rxclk,
         .gt_rxdata,
