@@ -17,6 +17,11 @@ all: $(TARGET).vcd
 
 $(TARGET).vcd: $(TARGET)32.hex
 $(TARGET).elf: $(OBJS)
+# SystemVerilog (system.sv, localbus_pkg.sv), and its own recipe so that the
+# sources come in SRC_V's order: iverilog needs localbus_pkg.sv before the
+# files that use it (the %_tb pattern rule puts system_tb.v first)
+VFLAGS += -g2012
 $(TARGET)_tb: $(SRC_V)
+	$(VERILOG_TB)
 
 include $(BUILD_DIR)/bottom_rules.mk

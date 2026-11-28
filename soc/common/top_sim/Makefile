@@ -6,7 +6,7 @@ TARGET = system
 BOOTLOADER_BAUDRATE = 10416666
 ZEST_DIR            = $(BOARD_SUPPORT_DIR)/zest_soc
 
-SRC_V  += $(SOC_COMMON_DIR)/synth/system_top.v xilinx7_clocks.v
+SRC_V  += $(SOC_COMMON_DIR)/synth/system_top.sv xilinx7_clocks.v
 SRC_V  += $(ZEST_DIR)/zest_spi_dio_pack.v $(ZEST_DIR)/zest_clk_map.v
 SRC_V  += $(ZEST_DIR)/zest.v
 SRC_V  += $(ZEST_DIR)/zest_dac_interp.v
@@ -24,8 +24,10 @@ $(TARGET).elf: $(OBJS)
 XVLOG_ARGS = -d SIMULATE -d BLOCK_RAM_SIZE=$(BLOCK_RAM_SIZE)
 XVLOG_ARGS += -d DSP_FREQ_MHZ=$(CFG_$(FSET)_DSP_FREQ_MHZ)
 XVLOG_ARGS += -d DAC_INTERP_COEFF_R=$(CFG_$(FSET)_DAC_INTERP_COEFF_R)
-# simulation
+# simulation: the SystemVerilog sources (localbus_pkg.sv first, as in
+# SRC_V), then the Verilog ones, into the same library
 system_top_tb: system_top_tb.v $(SRC_V) $(TARGET)32.dat
+	xvlog -nolog $(XVLOG_ARGS) -sv $(filter %.sv,$^)
 	xvlog -nolog $(XVLOG_ARGS) $(filter %.v,$^)
 	xelab -nolog -L unisims_ver -L secureip $@ glbl -s $@ -timescale 1ns/1ps
 

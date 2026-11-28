@@ -16,8 +16,8 @@ merge_json.py checks that names are unique; this checks the addresses.
     reads would return the overlay;
   - no two blocks' registers overlap.
 
-A typed block (llrf_shell) takes an lb_req_t, `.lb_req(lb_req_0)`; the
-check then reads the write and read strobes from lb_req_0's assignment
+A typed block (llrf_shell, marble_bsp) takes an lb_req_t, `.lb_req(lb_req_0)`;
+the check then reads the write and read strobes from lb_req_0's assignment
 pattern (`assign lb_req_0 = '{write: lb_write_0, read: lb_read_0, ...}`).
 
 A block JSON is named after its module (llrf_shell.json, marble_bsp.json,
@@ -155,7 +155,7 @@ def check(vh_files, block_jsons, merged_json, defines):
             continue
         inst = found[0]
         rdata, write, rd = port(inst, 'lb_rdata'), port(inst, 'lb_write'), port(inst, 'lb_read')
-        req = port(inst, 'lb_req')  # a typed block (llrf_shell): the strobes are lb_req_t fields
+        req = port(inst, 'lb_req')  # a typed block: the strobes are lb_req_t fields
         if req is not None:
             if req not in reqs:
                 errors.append(f'{block}: .lb_req({req}) is not assigned from an assignment pattern')

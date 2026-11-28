@@ -42,7 +42,7 @@ console:
 	$(PYTHON) -m serial.tools.miniterm $(MARBLE_UART) $(CONSOLE_BAUDRATE)
 
 $(TARGET).elf: $(OBJS)
-$(TARGET)_top.bit: system_top.xdc system_top.v $(SRC_V) $(TARGET)32.dat
+$(TARGET)_top.bit: system_top.xdc system_top.sv $(SRC_V) $(TARGET)32.dat
 
 zest_pinmap.txt: $(BOARD_SUPPORT_DIR)/zest/digitizer_digital_pin.txt
 	$(PYTHON) $(ZEST_DIR)/remap.py -p $(BEDROCK_DIR) --vita57 $(ZEST_DIR)/vita_57.1_pinout.txt -o $@
@@ -60,7 +60,7 @@ system_config: $(TARGET)_top.bit
 # topsim read it): every SoC source, including the ones it shares with the
 # DSP shell (the merged list keeps one copy), absolute paths
 system.f: $(SRC_V)
-	printf '%s\n' $(abspath $(filter %.v, $^)) > $@
+	printf '%s\n' $(abspath $(filter %.v %.sv, $^)) > $@
 
 CLEAN += $(TARGET)_top.bin $(TARGET)_top.bit $(TARGET)_top.xdc
 CLEAN += zest_pinmap.txt zest_fmc_dp.xdc

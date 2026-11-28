@@ -5,7 +5,7 @@ DUT      = rx_chain
 COCOTB_TOPLEVEL       = test_$(DUT)
 COCOTB_TEST_MODULES   = test_$(DUT)
 
-VERILOG_SOURCES += $(APP_DSP_DIR)/llrf_shell_pkg.sv
+VERILOG_SOURCES += $(LOCALBUS_DIR)/localbus_pkg.sv $(APP_DSP_DIR)/llrf_shell_pkg.sv
 VERILOG_SOURCES += $(CORDIC_DIR)/addsubg.v $(CORDIC_DIR)/cstageg.v
 VERILOG_SOURCES += cordicg_b22.v \
                    $(APP_DSP_DIR)/ph_acc_general.v \

@@ -4,7 +4,7 @@
 // [BASE[i], BASE[i] + 2^WAW[i]); an address in no window reads 32'hfaceface.
 // The read address is registered with lb_read, and the data one read cycle
 // later, as the sources (dpram, status banks) need one lb_clk to produce it:
-// together with the system.v read path this keeps READ_DELAY = 3.
+// together with the system.sv read path this keeps READ_DELAY = 3.
 module lb_rd_mux #(
     parameter int N = 1,
     parameter int LB_ADW = 18,

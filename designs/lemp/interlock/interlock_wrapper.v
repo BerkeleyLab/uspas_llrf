@@ -388,7 +388,7 @@ always @(posedge xfer_clk) begin
     endcase
 end
 
-// lb_read: Match READ_DELAY=3 in system.v, check timing in simulation
+// lb_read: Match READ_DELAY=3 in system.sv, check timing in simulation
 always @(posedge lb_clk) if (lb_read) begin
     lb_addr_d1 <= lb_addr;
     casez (lb_addr_d1)

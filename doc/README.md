@@ -99,7 +99,7 @@ We use LBNL Bedrock's Makefile based building system to find dependencies and sy
 
 ### FPGA carrier ([Marble](https://github.com/BerkeleyLab/marble))
 
-See [marble_bsp/marble_bsp.v](marble_bsp/marble_bsp.v), which features:
+See [marble_bsp/marble_bsp.sv](marble_bsp/marble_bsp.sv), which features:
 
 * LBNL local bus control interface;
 * LBNL Gigabit Ethernet UDP engine ([Packet Badger](https://github.com/BerkeleyLab/Bedrock/tree/master/badger));

@@ -10,24 +10,16 @@ package llrf_shell_pkg;
     localparam int DW = 16;      // ADC/DAC width
     localparam int DWLO = 18;    // LO width
     localparam int DWBB = 18;    // baseband width
-    localparam int LB_ADW = 18;
-    localparam int LB_DW = 32;
+    localparam int LB_ADW = localbus_pkg::LB_ADW;
+    localparam int LB_DW = localbus_pkg::LB_DW;
 
     typedef logic signed [DW-1:0] adc_t;
     typedef logic [DW-1:0] dac_t;
     typedef logic signed [DWBB-1:0] bb_t;
 
-    // localbus request: what the master drives (plan 14c); lb_clk and the
-    // read data (lb_rdata, LB_DW bits) are separate ports. A block's port is
-    // `input wire lb_req_t`; the top builds one per segment from its strobes.
-    typedef struct packed {
-        logic              write;
-        logic              read;
-        logic              rvalid;   // the read data is sampled (READ_DELAY after read)
-        logic              prefill;
-        logic [LB_ADW-1:0] addr;
-        logic [LB_DW-1:0]  wdata;
-    } lb_req_t;
+    // the shell's localbus segment request (localbus_pkg.sv: write, read,
+    // rvalid, prefill, addr, wdata); lb_clk and lb_rdata are separate ports
+    typedef localbus_pkg::lb_req_t lb_req_t;
 
     // wave_trig_sel encoding (uspas_llrf.regmap.WaveTrigSel)
     localparam logic [2:0] WAVE_TRIG_INT    = 3'd0,  // internal trigger

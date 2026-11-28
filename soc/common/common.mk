@@ -6,7 +6,7 @@ INC_DIR       += -I$(BOARD_SUPPORT_DIR)/marble_soc/firmware -I$(BOARD_SUPPORT_DI
 VIVADO_BASE    = $(dir $(shell which vivado))..
 
 vpath %.c $(APP_COMMON_DIR)
-vpath system.v $(APP_COMMON_DIR)
+vpath system.sv $(APP_COMMON_DIR)
 
 .PHONY: all
 .DEFAULT_GOAL := all
@@ -14,7 +14,7 @@ vpath system.v $(APP_COMMON_DIR)
 %_tb: %_tb.v
 	$(VERILOG_TB)
 
-SRC_V  = picorv32.v system.v uart_rx.v uart_tx.v mpack.v munpack.v pico_pack.v
+SRC_V  = $(LOCALBUS_DIR)/localbus_pkg.sv picorv32.v system.sv uart_rx.v uart_tx.v mpack.v munpack.v pico_pack.v
 SRC_V += memory_pack.v # memory2_pack.v
 SRC_V += stream_fifo.v shortfifo.v fifo.v uart_fifo_pack.v uart_stream.v
 SRC_V += sfr_pack.v gpio_pack.v gpioz_pack.v spi_engine.v \

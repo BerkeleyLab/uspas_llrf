@@ -98,6 +98,15 @@ end
     // ---------------------
 
     localparam FCNT_WIDTH = 8;
+    // localbus.vh's strobes as the BSP's segment request (compiled -g2012,
+    // after localbus_pkg.sv)
+    localbus_pkg::lb_req_t lb_req;
+    assign lb_req.write   = lb_write;
+    assign lb_req.read    = lb_read;
+    assign lb_req.rvalid  = lb_rvalid;
+    assign lb_req.prefill = 1'b0;
+    assign lb_req.addr    = lb_addr;
+    assign lb_req.wdata   = lb_wdata;
     marble_bsp #(
         .GT_TYPE            ("GT_SIM"),
         .LB_READ_DELAY      (LB_READ_DELAY),
@@ -123,11 +132,7 @@ end
         .clk_200        (clk_200),
 
         .lb_clk         (lb_clk),
-        .lb_addr        (lb_addr),
-        .lb_write       (lb_write),
-        .lb_read        (lb_read),
-        .lb_rvalid      (lb_rvalid),
-        .lb_wdata       (lb_wdata),
+        .lb_req         (lb_req),
         .lb_rdata       (lb_rdata),
 
         .gt_refclk_p   (gt_clk),

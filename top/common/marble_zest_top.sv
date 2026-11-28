@@ -126,8 +126,8 @@ BUFH passg_125(
     .I(sysclk0), .O(sysclk)
 );
 
-// Move to system.v?  Gack, no!
-// Rather, push system.v towards being vendor-neutral and easily simulatable.
+// Move to system.sv?  Gack, no!
+// Rather, push system.sv towards being vendor-neutral and easily simulatable.
 wire gmii_tx_clk, gmii_rx_clk;
 xilinx7_clocks #(
     .DIFF_CLKIN("BYPASS"),

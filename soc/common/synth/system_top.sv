@@ -67,7 +67,6 @@ module system_top (
 );
 
 parameter LB_READ_DELAY=3;
-parameter LB_ADW = 20;
 parameter FCNT_WIDTH = 16;
 parameter PH_DIFF_DW = 13;
 // Combine the 2 reset sources (USB, button)
@@ -111,20 +110,15 @@ wire uart_cts_r = UART_CTS & ~uart_cts1;
 // keep system in reset before idelayctrl is ready
 wire reset_system = uart_cts_r | ~idelayctrl_ready;
 
-// localbus master
-reg lb0_write=0;
-reg lb0_read=0;
-reg [LB_ADW-1:0] lb0_addr=0;
-reg [31:0] lb0_wdata=0;
+// localbus master (idle; the CPU's bridge drives the merged bus)
+localbus_pkg::lb_bus_req_t lb0_req;
+assign lb0_req = '0;
 wire [31:0] lb0_rdata;
-reg lb0_rvalid=0;
 
 // merged localbus master
-wire lb_write;
-wire lb_read;
-wire lb_rvalid;
-wire [LB_ADW-1:0] lb_addr;
-wire [31:0] lb_wdata;
+localbus_pkg::lb_bus_req_t lb_merge_req;
+wire [localbus_pkg::LB_BUS_AW-1:0] lb_addr = lb_merge_req.addr;
+wire lb_rvalid = lb_merge_req.rvalid;  // with lb_addr, printed by top_sim's testbench
 reg [31:0] lb_rdata = 0;
 
 wire rst;
@@ -149,18 +143,10 @@ system #(
     .uart_tx        (UART_TX),
     .uart_rx        (UART_RX),
     .trap           (trap ),
-    .lb_write       (lb0_write),
-    .lb_read        (lb0_read),
-    .lb_addr        (lb0_addr),
-    .lb_wdata       (lb0_wdata),
+    .lb_req         (lb0_req),
     .lb_rdata       (lb0_rdata),
-    .lb_rvalid      (lb0_rvalid),
-    .lb_merge_write (lb_write),
-    .lb_merge_read  (lb_read),
-    .lb_merge_addr  (lb_addr),
-    .lb_merge_wdata (lb_wdata),
+    .lb_merge_req   (lb_merge_req),
     .lb_merge_rdata (lb_rdata),
-    .lb_merge_rvalid(lb_rvalid),
     .rst            (rst),
     .mem_packed_fwd (mem_packed_fwd),
     .mem_packed_ret     (mem_packed_ret),
@@ -169,7 +155,7 @@ system #(
     .ext_irq            (4'b0)
 );
 
-// LB read mux: Match READ_DELAY=3 in system.v
+// LB read mux: Match READ_DELAY=3 in system.sv
 always @(posedge clk) casex(lb_addr[7:0])
     8'h0x:   lb_rdata <= 32'hdeadbeaf;
     8'h10:   lb_rdata <= 32'h10;

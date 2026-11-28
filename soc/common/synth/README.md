@@ -2,7 +2,7 @@
 ```bash
     make
 ```
-Note that this Synthesizing uses `system_top.v` which is for testing the soft core, and does not contain LLRF DSP.
+Note that this Synthesizing uses `system_top.sv` which is for testing the soft core, and does not contain LLRF DSP.
 The full LLRF synthesis is done per design in `top/<design>/` instead (`make -C top/uspas`).
 
 To build CPU program only, use:

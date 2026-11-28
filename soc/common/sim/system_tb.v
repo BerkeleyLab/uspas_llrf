@@ -1,5 +1,5 @@
-// system.v either interfaces to physical FPGA pins or to this testbench
-// The CPU softcore and internal memory interface is both handled by system.v
+// system.sv either interfaces to physical FPGA pins or to this testbench
+// The CPU softcore and internal memory interface is both handled by system.sv
 // The output from UART0 is printed to the console
 
 `timescale 1 ns / 1 ns
@@ -37,7 +37,7 @@ module system_tb;
     end
 
     // ------------------------------------------------------------------------
-    //  Instantiate the unit under test (system.v)
+    //  Instantiate the unit under test (system.sv)
     // ------------------------------------------------------------------------
     wire trap;
     wire uart_tx;
@@ -46,29 +46,35 @@ module system_tb;
     wire [7:0] PMOD0, PMOD1, PMOD2, PMOD3;
     wire trig_from_dsp, trig_to_dsp;
 
-    parameter LB_ADW = 18;
+    localparam LB_ADW = localbus_pkg::LB_BUS_AW;
     parameter LB_READ_DELAY=3;
-    // localbus master
+    // localbus master (idle; the CPU's bridge drives the merged bus). By
+    // field: iverilog has no struct patterns; compiled after localbus_pkg.sv
     reg lb0_write=0;
     reg lb0_read=0;
     reg [LB_ADW-1:0] lb0_addr=0;
     reg [31:0] lb0_wdata=0;
     wire [31:0] lb0_rdata;
     reg lb0_rvalid=0;
+    localbus_pkg::lb_bus_req_t lb0_req;
+    assign lb0_req.write   = lb0_write;
+    assign lb0_req.read    = lb0_read;
+    assign lb0_req.rvalid  = lb0_rvalid;
+    assign lb0_req.prefill = 1'b0;
+    assign lb0_req.addr    = lb0_addr;
+    assign lb0_req.wdata   = lb0_wdata;
 
     // merged localbus master
-    wire lb_write;
-    wire lb_read;
-    wire lb_rvalid;
-    wire [LB_ADW-1:0] lb_addr;
-    wire [31:0] lb_wdata;
+    localbus_pkg::lb_bus_req_t lb_merge_req;
+    wire lb_write = lb_merge_req.write;
+    wire [LB_ADW-1:0] lb_addr = lb_merge_req.addr;
+    wire [31:0] lb_wdata = lb_merge_req.wdata;
     wire [31:0] lb_rdata;
 
     wire rst;
     wire [68:0]       mem_packed_fwd;
     wire [32:0]       mem_packed_ret;
     system #(
-        .LB_ADW(LB_ADW),
         .LB_READ_DELAY(LB_READ_DELAY),
         .SYSTEM_HEX_PATH("./system32.hex")
     ) uut (
@@ -87,18 +93,10 @@ module system_tb;
         .uart_tx            (uart_tx),
         .uart_rx            (uart_rx),
         .trap               (trap ),
-        .lb_write           (lb0_write),
-        .lb_read            (lb0_read),
-        .lb_addr            (lb0_addr),
-        .lb_wdata           (lb0_wdata),
+        .lb_req             (lb0_req),
         .lb_rdata           (lb0_rdata),
-        .lb_rvalid          (lb0_rvalid),
-        .lb_merge_write     (lb_write),
-        .lb_merge_read      (lb_read),
-        .lb_merge_addr      (lb_addr),
-        .lb_merge_wdata     (lb_wdata),
+        .lb_merge_req       (lb_merge_req),
         .lb_merge_rdata     (lb_rdata),
-        .lb_merge_rvalid    (lb_rvalid),
         .rst                (rst),
         .mem_packed_fwd     (mem_packed_fwd),
         .mem_packed_ret     (mem_packed_ret),

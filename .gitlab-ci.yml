@@ -66,6 +66,7 @@ default:
   python: &python
     - uspas_llrf/**/*.{py,json}
     - llrf_dsp/tests/**/*.py
+    - marble_bsp/bsp_regmap.py
   # shell blocks and their tests
   llrf_dsp: &llrf_dsp
     - llrf_dsp/**/*.{v,sv,vh,svh,vlt,py,mk}
@@ -73,6 +74,9 @@ default:
   # shell RTL only (no tests)
   llrf_dsp_rtl: &llrf_dsp_rtl
     - llrf_dsp/*.{v,sv,vh,svh}
+  # localbus RTL, shared by the shell, the BSP and the SoC
+  localbus: &localbus
+    - localbus/*.{v,sv,vh,svh}
   # design shells, register maps and their testbenches, all designs
   designs: &designs
     - designs/**/*.{v,sv,vh,svh,py,json,mk}
@@ -81,8 +85,9 @@ default:
   designs_shared: &designs_shared
     - designs/rules.mk
   marble_bsp: &marble_bsp
-    - marble_bsp/**/*.{v,vh,json,mk,py,xdc}
+    - marble_bsp/**/*.{v,sv,vh,json,mk,py,xdc}
     - marble_bsp/**/Makefile
+    - uspas_llrf/regdecl.py  # the register declarations bsp_regmap.py uses
   soc_common: &soc_common
     - soc/common/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
     - soc/common/**/Makefile
@@ -114,6 +119,7 @@ default:
     - changes: *common
     - changes: *regmap_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
     - changes: *soc_common
@@ -125,6 +131,7 @@ default:
     - changes: *common
     - changes: *regmap_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
     - changes: *soc_common
@@ -137,7 +144,7 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf llrf_dsp/tests
+   - flake8 uspas_llrf llrf_dsp/tests marble_bsp/bsp_regmap.py
 
 regmap_test:
   stage: test
@@ -145,6 +152,7 @@ regmap_test:
     - changes: *common
     - changes: *test_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes: *designs
   script:
     - pytest uspas_llrf/tests/test_regmap.py
@@ -155,6 +163,7 @@ sv_lint:
     - changes: *common
     - changes: *regmap_py
     - changes: *llrf_dsp
+    - changes: *localbus
     - changes: *designs
   script:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
@@ -165,6 +174,7 @@ llrf_dsp_test:
     - changes: *common
     - changes: *test_py
     - changes: *llrf_dsp
+    - changes: *localbus
   script:
     - cd llrf_dsp
     - make
@@ -175,6 +185,7 @@ lemp_unit_test:
     - changes: *common
     - changes: *test_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes:
         - designs/rules.mk
         - designs/lemp/**/*.{v,sv,vh,svh,py,json,mk}
@@ -188,6 +199,7 @@ llrf_cdc_test:
     - changes: *common
     - changes: *regmap_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes:
         - designs/rules.mk
         - designs/uspas/*.{v,sv,vh,svh,py}
@@ -225,6 +237,7 @@ marble_bsp_test:
   rules:
     - changes: *common
     - changes: *marble_bsp
+    - changes: *localbus
   script:
     - cd marble_bsp
     - make
@@ -235,6 +248,7 @@ llrf_shell_test:
     - changes: *common
     - changes: *test_py
     - changes: *llrf_dsp_rtl
+    - changes: *localbus
     - changes: *designs_shared
     - changes: *target_tests
   script:

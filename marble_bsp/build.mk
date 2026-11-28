@@ -22,14 +22,16 @@ DSP_V    := $(addprefix $(DSP_DIR)/, $(DSP_V))
 # only for simulation (spi_flash's SPI engine)
 SIM_V     = $(PICORV_DIR)/gateware/spi_engine.v
 
-BSP_SRC   = $(MODULE).v $(GEN_DIR)/$(MODULE)_regs.v $(GEN_V) $(BOARD_V) $(BADGER_V) $(DSP_V)
+BSP_SRC   = $(LOCALBUS_DIR)/localbus_pkg.sv $(MODULE).sv $(GEN_DIR)/$(MODULE)_regs.v $(GEN_V) $(BOARD_V) $(BADGER_V) $(DSP_V)
 
-# Registers, status words and windows: uspas_llrf/regmap.py --bsp writes the
-# register file (plain Verilog) and the JSON
+# Registers, status words and windows: bsp_regmap.py writes the register file
+# (plain Verilog) and the JSON, with the declaration classes of
+# uspas_llrf/regdecl.py (found through PYTHONPATH)
 GEN_DIR    = _gen
-REGMAP_PY  = $(USPAS_LLRF_DIR)/regmap.py
-$(GEN_DIR)/%_regs.v $(GEN_DIR)/%.json: $(REGMAP_PY)
-	$(PYTHON) $(REGMAP_PY) --bsp -o $(GEN_DIR)
+REGMAP_PY  = bsp_regmap.py
+REGDECL_PY = $(USPAS_LLRF_DIR)/regdecl.py
+$(GEN_DIR)/%_regs.v $(GEN_DIR)/%.json: $(REGMAP_PY) $(REGDECL_PY)
+	PYTHONPATH=$(USPAS_LLRF_DIR) $(PYTHON) $(REGMAP_PY) -o $(GEN_DIR)
 
 $(GEN_DIR)/regmap_%.vh: %.json
 	mkdir -p $(GEN_DIR); \
@@ -47,9 +49,12 @@ $(MODULE).f: $(BSP_SRC) $(SIM_V)
 
 # the testbench compiles everything, with the sources named: a module missing
 # from the lists is an error at elaboration
-# register names for the testbench (regmap_$(MODULE).vh), from the generated JSON
+# register names for the testbench (regmap_$(MODULE).vh), from the generated JSON.
+# Its own recipe, so that localbus_pkg.sv comes first: iverilog needs a
+# package before the files that use it (the pattern rule puts the _tb.v first).
 VFLAGS += -I$(GEN_DIR)
-$(TEST_BENCH): $(BSP_SRC) $(SIM_V) $(GEN_DIR)/regmap_$(MODULE).vh
+$(TEST_BENCH): $(BSP_SRC) $(TEST_BENCH).v $(SIM_V) $(GEN_DIR)/regmap_$(MODULE).vh
+	$(VERILOG_TB)
 
 CLEAN += $(MODULE).json $(MODULE)_init_regs.json
 CLEAN_DIRS += $(GEN_DIR)

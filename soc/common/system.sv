@@ -2,8 +2,7 @@
 
 module system #(
     parameter SYSTEM_HEX_PATH="system32.hex",
-    parameter LB_READ_DELAY = 3,
-    parameter LB_ADW     = 20
+    parameter LB_READ_DELAY = 3
 ) (
     input           clk,
     input           cpu_reset,
@@ -28,19 +27,12 @@ module system #(
 
     output          trap,
 
-    input               lb_write,
-    input               lb_read,
-    input [LB_ADW-1:0]  lb_addr,
-    input [31:0]        lb_wdata,
+    // localbus (localbus_pkg.sv), the whole bus: from the network master
+    // (badger), merged with the CPU's bridge onto lb_merge_req
+    input  wire localbus_pkg::lb_bus_req_t lb_req,
     output [31:0]       lb_rdata,
-    input               lb_rvalid,
-
-    output              lb_merge_write,
-    output              lb_merge_read,
-    output [LB_ADW-1:0] lb_merge_addr,
-    output [31:0]       lb_merge_wdata,
-    input [31:0]        lb_merge_rdata,
-    output              lb_merge_rvalid,
+    output localbus_pkg::lb_bus_req_t lb_merge_req,
+    input  [31:0]       lb_merge_rdata,
 
     output              rst,
     output [68:0]       mem_packed_fwd,
@@ -227,7 +219,28 @@ xadc_pack #(
 // --------------------------------------------------------------
 //  LBL local bus cross bar
 // --------------------------------------------------------------
+localparam LB_ADW = localbus_pkg::LB_BUS_AW;
 wire lb_merge_busy;
+
+// the network master's request, by field
+wire              lb_write  = lb_req.write;
+wire              lb_read   = lb_req.read;
+wire              lb_rvalid = lb_req.rvalid;
+wire [LB_ADW-1:0] lb_addr   = lb_req.addr;
+wire [31:0]       lb_wdata  = lb_req.wdata;
+
+// the merged request (by field: iverilog, which compiles the SoC
+// testbench, has no struct patterns). prefill is the network master's,
+// passed through as before.
+wire              lb_merge_write, lb_merge_read, lb_merge_rvalid;
+wire [LB_ADW-1:0] lb_merge_addr;
+wire [31:0]       lb_merge_wdata;
+assign lb_merge_req.write   = lb_merge_write;
+assign lb_merge_req.read    = lb_merge_read;
+assign lb_merge_req.rvalid  = lb_merge_rvalid;
+assign lb_merge_req.prefill = lb_req.prefill;
+assign lb_merge_req.addr    = lb_merge_addr;
+assign lb_merge_req.wdata   = lb_merge_wdata;
 
 wire lbo_write, lbo_read;
 wire [LB_ADW-1:0] lbo_addr;
