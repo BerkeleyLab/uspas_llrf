@@ -92,11 +92,11 @@ def bsp_regs_v(m, source):
         out.append(f"\nreg [31:0] status_bank_{bank:x} = 0;\n"
                    f"always @(posedge lb_clk) if (lb_read) begin\n    case (lb_addr[3:0])\n{cases}"
                    f"        default: status_bank_{bank:x} <= 32'hdeadface;\n    endcase\nend\n")
-    # same as localbus/lb_rd_mux.sv, in Verilog: the address is registered with
+    # same as rtl/localbus/lb_rd_mux.sv, in Verilog: the address is registered with
     # lb_read and the data one read cycle later; nothing hit reads 32'hfaceface
     hits = "".join(f"    if ((lb_addr_d1 >> {aw}) == (18'h{base:05x} >> {aw})) lb_rdata_r <= {expr};  // {name}\n"
                    for name, base, aw, expr in win)
-    out.append(f"\n// readback over the windows (localbus/lb_rd_mux.sv, in Verilog)\n"
+    out.append(f"\n// readback over the windows (rtl/localbus/lb_rd_mux.sv, in Verilog)\n"
                f"reg [{LB_HI}:0] lb_addr_d1 = 0;\nreg [31:0] lb_rdata_r = 0;\n"
                f"always @(posedge lb_clk) if (lb_read) begin\n    lb_addr_d1 <= lb_addr;\n"
                f"    lb_rdata_r <= 32'hfaceface;\n{hits}end\n"

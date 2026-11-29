@@ -15,7 +15,7 @@ Required system & FPGA tools:
 - **Verilator** (v5.038+ tested) or **Icarus Verilog** (v12.0 tested)
 - **cocotb** (v2.0.1)
 - **Yosys** (for synthesis & CDC checks)
-- **sv2v** (v0.0.12-19-g7808819 in CI; v0.0.12 and v0.0.13 give identical output): converts the SystemVerilog shells (`llrf_dsp/llrf_shell.sv`, `designs/lemp/llrf_shell.sv`, `llrf_dsp/*.sv`, `localbus/*.sv`) into `llrf_shell_expand.v` for Yosys (CDC) and the testbenches. Vivado reads the SystemVerilog directly, from the merged source list (`top/<design>/marble_zest_top.f`)
+- **sv2v** (v0.0.12-19-g7808819 in CI; v0.0.12 and v0.0.13 give identical output): converts the SystemVerilog shells (`rtl/core/llrf_shell.sv`, `designs/lemp/llrf_shell.sv`, `rtl/{core,frontend,localbus}/*.sv`) into `llrf_shell_expand.v` for the Yosys CDC check (`rtl/tests/llrf_shell_cdc`). Vivado, the top-level lint, topsim and the shell testbenches read the SystemVerilog directly, from the source lists (`designs/<design>/llrf_shell.f`, merged into `top/<design>/marble_zest_top.f`)
 - **Xilinx Vivado 2022.1+** (for bitstream synthesis and `top_sim`)
 - Submodules: LBNL `submodules/bedrock` (must be initialized: `git submodule update --init --recursive`)
 
@@ -32,29 +32,27 @@ Required system & FPGA tools:
 .venv/bin/pytest
 
 # Code style checking (per CI)
-flake8 uspas_llrf llrf_dsp/tests
+flake8 uspas_llrf rtl/tests examples marble_bsp/bsp_regmap.py
 ```
 
 ### 2. LLRF DSP Verification & Cocotb Simulation
 The DSP testbenches use cocotb with Verilator (default) or Icarus Verilog.
 
 ```bash
-cd llrf_dsp
+# Run the RTL unit tests (ddc, dds, sin_dds, duc, pulse_gen, loop_ctrl, rx_chain, cic_waves)
+make -C rtl/tests
 
-# Run DSP core subsystem cocotb tests (dds, ddc, duc, pulse_gen, loop_ctrl, rx_chain, llrf_dsp, cic_waves)
-make
+# Run one suite (rtl/tests/<suite>)
+make -C rtl/tests/dds
+make -C rtl/tests/cic_waves
 
-# Run a single cocotb test suite for DSP submodules (from llrf_dsp/tests/<suite>)
-cd tests/dds && make
-cd tests/ddc && make
-cd tests/duc && make
-cd tests/llrf_dsp && make
-cd tests/cic_waves && make
-cd tests/pulse_gen && make
+# Run the teaching examples (llrf_loop: one IF channel through the loop; bpm)
+make -C examples
+make -C examples/llrf_loop
 
 # Lint the shell's SystemVerilog sources with Verilator (per CI job sv_lint): any
 # warning fails, width warnings included. The Verilog library is waived in
-# llrf_dsp/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
+# rtl/core/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
 make -C designs/uspas lint
 
 # Build standalone design package / IP artifacts (e.g., uspas, pip-ii, awa, etc.)
@@ -75,8 +73,8 @@ make WAVES=1
 # Run with Icarus Verilog instead of Verilator
 make SIM=icarus
 
-# Run Clock Domain Crossing (CDC) check via Yosys for a specific design
-cd ../designs/uspas && make llrf_shell_expand.v && make llrf_shell_cdc.txt
+# Run the shell's Clock Domain Crossing (CDC) check via Yosys for a design
+make -C rtl/tests/llrf_shell_cdc DESIGN=uspas
 ```
 
 ### 3. Board Support Package (BSP) Test
@@ -172,7 +170,7 @@ This repository contains the digital Low-Level RF (LLRF) firmware/gateware suite
 uspas_llrf/
 ├── submodules/bedrock/        # LBNL Bedrock gateware library (localbus, CORDIC, badger Ethernet, RISC-V PicoRV32)
 ├── uspas_llrf/                # Python package
-│   ├── model/                 # DSP analytical models (llrf_dsp.py, plant.py, cavity.json) used in cocotb & Python drivers
+│   ├── model/                 # DSP analytical models (llrf_dsp.py: LLRFLoop; plant.py, cavity.json) used in cocotb & Python drivers
 │   ├── app/                   # High-level Python application interfaces and BSP drivers
 │   ├── tools/                 # Hardware utility scripts (RF synth, EVG generator)
 │   ├── tests/                 # Unified testbench classes (test_llrf_shell.py: TB_llrf_shell)
@@ -183,13 +181,13 @@ uspas_llrf/
 │   ├── uspas/                 # USPAS design: Makefile, testbench, README
 │   ├── lemp/                  # design.py: 1k signal buffers and the iq_buf window
 │   └── alsu/, awa/, pip-ii/   # Designs on the base shell (the default SHELL_SRC)
-├── llrf_dsp/                  # Verilog DSP core & submodules (DDC, DUC, DDS, PI scalar, CIC filters, interlocks), and the base SystemVerilog shell llrf_shell.sv
-│   ├── tests/                 # Cocotb testbenches verifying individual DSP submodules
-│   ├── dds.v, ddc.v, duc.v    # NCO / Direct Digital Synthesis, Non-IQ Down-Converter, Up-Converter
-│   ├── dsp_core.v             # Baseband PI feedback controller with CORDIC polar/rectangular transforms
-│   ├── cic_waves.sv           # CIC decimation filters, multi-channel circular waveform capture buffer & fast interlocks
-│   └── pulse_gen.v            # Trigger and gating pulse generation
-├── localbus/                  # Localbus RTL shared by the shell, the BSP and the SoC: request types (localbus_pkg.sv), clock-domain copies (lb_xdomain.sv), readback mux (lb_rd_mux.sv)
+├── rtl/                       # Portable RTL (plan 14d; what uspas_llrf_core ships, step 19)
+│   ├── localbus/              # Localbus RTL shared by the shell, the BSP and the SoC: request types (localbus_pkg.sv), clock-domain copies (lb_xdomain.sv), readback mux (lb_rd_mux.sv)
+│   ├── dsp/                   # Verilog DSP primitives: dds, ddc/noniq_ddc, dac_duc, interpolator, pi_scalar, dsp_core (baseband PI feedback), pulse_gen, cic_timing, sig_buf, slow_bridge_shell
+│   ├── core/                  # The base SystemVerilog shell llrf_shell.sv, its packages and blocks: loops/loop_ctrl, diag/cic_waves, monitor_inlk, arc_inlk
+│   ├── frontend/              # Baseband in and out of the core: rx_chain, tx_chain (Zest IF)
+│   └── tests/                 # Cocotb unit tests, one directory per unit; llrf_shell/ (the base shell's TB wrapper), llrf_shell_cdc/ (CDC skin)
+├── examples/                  # Teaching examples (USPAS): llrf_loop/ (one IF channel through the loop), bpm/
 ├── marble_bsp/                # Marble FPGA board support package (Local Bus, Packet Badger UDP/Ethernet, EVR timing, MMC)
 ├── soc/
 │   ├── common/                # PicoRV32 RISC-V soft-core SoC (system.sv, firmware, sim/, top_sim/, synth/)
@@ -211,7 +209,7 @@ uspas_llrf/
    - The top-level entry key for synthesis and build configuration is `DESIGN` (`uspas`, `alsu`, `lemp`, `awa`, `pip-ii`).
    - `DESIGN` automatically maps to `FSET` (`USPAS`, `ALSU`, `LEMP`, `AWA`) in `settings.mk` and `uspas_llrf/settings.json`.
 5. **LLRF Shell**:
-   - Every design but LEMP uses the base SystemVerilog shell `llrf_dsp/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `llrf_dsp/` (`rx_chain`, `diag`, `loop_ctrl` with the amplitude and phase pulse modulation tables, `tx_chain`) and the register file generated from `uspas_llrf/regmap.py` (a design's `design.py` may extend it; LEMP sets 1k signal buffers).
+   - Every design but LEMP uses the base SystemVerilog shell `rtl/core/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `rtl/core/` and `rtl/frontend/` (`rx_chain`, `diag`, `loop_ctrl` with the amplitude and phase pulse modulation tables, `tx_chain`) and the register file generated from `uspas_llrf/regmap.py` (a design's `design.py` may extend it; LEMP sets 1k signal buffers).
    - Unified cocotb testbench `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell` verifies all designs in `designs/<design>/tb/llrf_shell/`, including the shell-level pulse modulation test.
    - Roadmap (`doc/llrf_shell_unification_plan.md`): thin ALSU and LEMP shells over the same blocks.
 6. **Analog Frontend TX Spectral Flip**: Supports `tx_afe_spectral_flip` XORed with `duc_spectral_flip` for hardware RF mixing polarity compensation.

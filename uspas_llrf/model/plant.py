@@ -1,4 +1,4 @@
-from uspas_llrf import LLRF_DSP, cav_config
+from uspas_llrf import LLRFLoop, cav_config
 import numpy as np
 from scipy import signal
 import cocotb
@@ -75,7 +75,7 @@ class CAV(Element):
     def __init__(self,
                  delay_ns: float = 0.1,
                  conf='LEMP',
-                 llrf: LLRF_DSP = LLRF_DSP(),
+                 llrf: LLRFLoop = LLRFLoop(),
                  i_queue: Optional[Queue] = None,
                  o_queue: Optional[Queue] = None, ) -> None:
         for k, v in cav_config[conf].items():
@@ -148,7 +148,7 @@ class CAV(Element):
 class Plant:
     """Model of an RF plant including HPA, cavity
     """
-    def __init__(self, conf='LEMP', llrf: LLRF_DSP = LLRF_DSP()):
+    def __init__(self, conf='LEMP', llrf: LLRFLoop = LLRFLoop()):
         self.i_queue = Queue()
         self.o_queue = Queue()
         self.q = Queue()

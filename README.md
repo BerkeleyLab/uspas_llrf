@@ -93,11 +93,12 @@ The Zest reference clock is LO. -->
 
 ### LLRF DSP and verification
 
-See [doc/README.md](doc/README.md). Run DSP unit tests:
+See [doc/README.md](doc/README.md). Run the RTL unit tests and the teaching examples:
 
 ```bash
 pip install -e .
-make -C llrf_dsp/tests
+make -C rtl/tests
+make -C examples
 ```
 
 

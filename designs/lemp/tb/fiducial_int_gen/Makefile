@@ -9,4 +9,4 @@ VERILOG_SOURCES += $(DESIGNS_DIR)/lemp/$(DUT).v
 VERILOG_SOURCES += $(DSP_DIR)/freq_gcount.v
 VERILOG_SOURCES += $(DSP_DIR)/reg_tech_cdc.v
 
-include $(APP_DSP_DIR)/tests/cocotb_inc.mk
+include $(RTL_TESTS_DIR)/cocotb_inc.mk

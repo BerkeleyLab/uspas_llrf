@@ -17,4 +17,4 @@ export PARAM_DSP_EV3 := 1
 export PARAM_DSP_EV4 := 10
 export PARAM_EVR_TRIG_WINDOW := 200  # LEMP: 23800, shortened for sim
 
-include $(APP_DSP_DIR)/tests/cocotb_inc.mk
+include $(RTL_TESTS_DIR)/cocotb_inc.mk

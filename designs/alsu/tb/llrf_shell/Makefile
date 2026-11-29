@@ -5,9 +5,11 @@ DESIGN_DSP_DIR        = ../..
 COCOTB_TOPLEVEL       = test_llrf_shell
 COCOTB_TEST_MODULES   = test_llrf_shell
 
-# the packages the wrapper takes its types from (sv2v leaves none in the expansion)
-VERILOG_SOURCES += $(LOCALBUS_DIR)/localbus_pkg.sv $(APP_DSP_DIR)/llrf_shell_pkg.sv $(DESIGN_DSP_DIR)/design_pkg.sv
-VERILOG_SOURCES += $(DESIGN_DSP_DIR)/llrf_shell_expand.v
+# the design's shell from its source list (designs/rules.mk: the include
+# directory, the packages first, the SV sources, the Verilog library), then
+# the wrapper; COMPILE_ARGS, as cocotb also passes EXTRA_ARGS to the simulation
+COMPILE_ARGS    += -f $(DESIGN_DSP_DIR)/llrf_shell.f
+CUSTOM_COMPILE_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.f
 VERILOG_SOURCES += test_llrf_shell.sv  # ALSU's design I/O
 CUSTOM_SIM_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.json
 
@@ -16,9 +18,9 @@ export PARAM_CBUF_AW     := 6
 export PARAM_SIG_BUF_AW  := 6
 # arc_inlk 0.5 s pulse = 1000 dsp_clk cycles in sim
 export PARAM_F_DSP_HZ    := 2000
-include  $(APP_DSP_DIR)/tests/cocotb_inc.mk
+include  $(RTL_TESTS_DIR)/cocotb_inc.mk
 
-$(DESIGN_DSP_DIR)/llrf_shell_expand.v: FORCE
+$(DESIGN_DSP_DIR)/llrf_shell.f: FORCE
 	$(MAKE) -C $(dir $@) $(notdir $@)
 
 $(DESIGN_DSP_DIR)/llrf_shell.json: FORCE
@@ -30,5 +32,5 @@ $(DESIGN_DSP_DIR)/llrf_shell.json: FORCE
 FORCE:
 
 clean::
-	rm -f $(DESIGN_DSP_DIR)/llrf_shell_expand.v
+	rm -f $(DESIGN_DSP_DIR)/llrf_shell.f
 	rm -f $(DESIGN_DSP_DIR)/llrf_shell.json

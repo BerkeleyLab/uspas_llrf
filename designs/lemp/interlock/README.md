@@ -38,6 +38,6 @@ Moved from the LEMP branch (2e25cd9) as-is (plan D23): newad, localbus segment 2
 
 Changes from the LEMP branch:
 
-- **De-duplicated:** the stale `ddc.v`, `noniq_ddc.v` and `triggers.v` copies are gone. `adc_to_amp_phs` uses `llrf_dsp/ddc.v` and `noniq_ddc.v`, which the LEMP hardware build already used (the copies only ran in simulation, with the old Q sign and one clock less); the TB's PMOD trigger glue (the shell's job, tested in `designs/lemp/tb`) is dropped.
+- **De-duplicated:** the stale `ddc.v`, `noniq_ddc.v` and `triggers.v` copies are gone. `adc_to_amp_phs` uses `rtl/dsp/ddc.v` and `noniq_ddc.v`, which the LEMP hardware build already used (the copies only ran in simulation, with the old Q sign and one clock less); the TB's PMOD trigger glue (the shell's job, tested in `designs/lemp/tb`) is dropped.
 - **CDC fix:** the EPICS and admin watchdog faults (`ttlive` on `lb_clk`) are synchronized to `clk` (`reg_tech_cdc`) before they are ORed with the `clk`-domain `test_*_wdog_ok` bits. Before, interlock bits 1 and 6 mixed both domains into one flop (the two BAD crossings of the CDC check). The timeouts now reach `interlock_mon` two `clk` cycles later.
 - **Build:** paths for main's layout (`DESIGN = lemp` sets `FSET`), the CDC rule reads the full netlist (on the LEMP branch it read the expand, which lacks `jit_rad_gateway`, and failed), and `cordicg_b22.v` is generated before the dependency scan of `interlock_wrapper.v`.
