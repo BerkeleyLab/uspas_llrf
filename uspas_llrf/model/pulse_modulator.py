@@ -18,7 +18,11 @@ class PulseGen:
     """pulse_gen.v: pulse_dval for count in [start, start+high_len),
     pulse_idx = (count - start) >> res and pulse_clk = count - start
     registered with pulse_dval. The pulse ends once the count reaches
-    start + high_len, at once if a shorter setting puts that behind it."""
+    start + high_len, at once if a shorter setting puts that behind it.
+    A trigger is taken only RETRIGGER_IDLE clocks after a pulse ends: with
+    triggers every P clocks, start + high_len must be at most
+    P - RETRIGGER_IDLE, or every other trigger is missed."""
+    RETRIGGER_IDLE = 2
 
     def __init__(self, aw=32):
         self.aw = aw
@@ -38,7 +42,7 @@ class PulseGen:
     def step(self, trigger, start, high_len, stb=1, res=0):
         is_last = self.pc >= self.end_val
         in_pulse = self.counting and self.pc >= start and not is_last
-        if is_last:
+        if self.counting and is_last:
             counting = 0
         elif trigger:
             counting = 1

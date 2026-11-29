@@ -188,6 +188,60 @@ class DDC(LLRFModule):
         return np.pad(list(self.gen_ddc_data(adc_data)), (0, 1), 'edge')
 
 
+class PIController:
+    """dsp_core's amplitude or phase PI controller (pi_scalar.v), bit-accurate
+    (step()) and as a small-signal transfer function (response()).
+
+    pi_scalar registers err = setpoint - measured (wrapped to +-2**(KW-1) for
+    the phase loop), clips it to EW bits (err_clip), multiplies (prop, intg)
+    and accumulates: drive = (prop_out + intg_out) >> EW, an error reaching
+    the drive LATENCY clocks later:
+        C(z) = z**-LATENCY (Kp + Ki / (1 - z**-1)) / 2**EW
+    When the loop is disabled, drive = setpoint and the state is cleared.
+    """
+    KW = 18
+    EW = 15        # loops.sv: loop_ctrl #(.EW(15)), dsp_core #(.KW(18), .EW(EW))
+    LATENCY = 4    # err, err_clip, prop/intg, prop_out/intg_out
+
+    def __init__(self, kp: int = 0, ki: int = 0, wrap: bool = False, kw: int = KW, ew: int = EW):
+        self.kp, self.ki, self.wrap, self.kw, self.ew = kp, ki, wrap, kw, ew
+        self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+
+    def _signed(self, v, bits):
+        v &= (1 << bits) - 1
+        return v - (1 << bits) if v >> (bits - 1) else v
+
+    def drive(self, setpoint: int, enable: int = 1) -> int:
+        """The drive output before the next clock edge."""
+        if not enable:
+            return setpoint
+        kw, ew = self.kw, self.ew
+        return self._signed((self.intg_out >> ew) + (self.prop_out >> ew), kw)
+
+    def step(self, setpoint: int, measured: int, enable: int = 1, reset: int = 0) -> int:
+        """One clock edge with these inputs; returns the drive after it."""
+        kw, ew = self.kw, self.ew
+        if reset or not enable:
+            self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+            return self.drive(setpoint, enable)
+        err_raw = setpoint - measured  # KW + 1 bits
+        err = ((err_raw + (1 << kw - 1)) % (1 << kw)) - (1 << kw - 1) if self.wrap else err_raw
+        lim = (1 << ew - 1) - 1
+        err_clip = max(-lim - 1, min(lim, self.err))
+        prop, intg = self.err_clip * self.kp, self.err_clip * self.ki
+        intg_out = self._signed(self.intg + self.intg_out, kw + ew)
+        self.err, self.err_clip, self.prop, self.prop_out = err, err_clip, prop, self.prop
+        self.intg, self.intg_out = intg, intg_out
+        return self.drive(setpoint, enable)
+
+    def response(self, f, f_dsp: float):
+        """Small-signal transfer function from the error to the drive at
+        frequencies f (Hz); infinite at f = 0 (the integrator)."""
+        zi = np.exp(-2j * np.pi * np.asarray(f, dtype=float) / f_dsp)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            return zi**self.LATENCY * (self.kp + self.ki / (1 - zi)) / (1 << self.ew)
+
+
 class WashoutFilter(LLRFModule):
     def __init__(self, num: int = 4, den: int = 11) -> None:
         """DC blocking 'washout` filter.

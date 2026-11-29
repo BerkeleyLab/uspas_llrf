@@ -6,7 +6,10 @@
 // count - start, registered the same way: the strobe count into the pulse,
 // at full resolution whatever res is. The pulse ends once the count reaches
 // start + high_len, also when a shorter start or high_len puts the end
-// behind a running count: the pulse then ends on the next clock.
+// behind a running count: the pulse then ends on the next clock. A new
+// trigger is taken from the second clock after the end (pulse_last): the
+// end is checked only while counting, so an idle count past the end does
+// not hold triggers off.
 module pulse_gen #(
     parameter AW=12,
     parameter RW=4
@@ -38,7 +41,7 @@ wire in_pulse = counting && is_at_start && !is_last;
 wire [AW:0] pc_rel = pc - start;
 
 always @(posedge clk) begin
-    if (is_last)
+    if (counting && is_last)
         counting <= 1'b0;
     else if (trigger)
         counting <= 1'b1;
