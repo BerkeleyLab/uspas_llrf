@@ -112,6 +112,24 @@ async def test_retrigger(dut):
     assert sum(dvals) == 8
 
 
+@cocotb.test(timeout_time=4, timeout_unit='us')
+@cocotb.parametrize(idle=[PulseGen.RETRIGGER_IDLE, PulseGen.RETRIGGER_IDLE - 1])
+async def test_retrigger_gap(dut, idle):
+    """Triggers every start + high_len + idle clocks: each starts a pulse
+    when idle is RETRIGGER_IDLE, every other one when it is a clock less."""
+    tb = TB(dut)
+    await tb.idle()
+    start, high_len, n_trig = 2, 5, 8
+    period = start + high_len + idle
+    await tb.cycle(start=start, high_len=high_len)
+    pulses, prev = 0, 0
+    for t in range(n_trig * period):
+        d, _ = await tb.cycle(trigger=int(t % period == 0))
+        pulses += d and not prev
+        prev = d
+    assert pulses == (n_trig if idle >= PulseGen.RETRIGGER_IDLE else n_trig // 2), pulses
+
+
 @cocotb.test(timeout_time=60, timeout_unit='us')
 async def test_no_wrap(dut):
     """start + high_len beyond 2**AW: the pulse still lasts high_len strobes (P6)."""
