@@ -3,12 +3,12 @@ import dataclasses
 import pprint
 import numpy as np
 import json
-from uspas_llrf import dsp_config, CICWaveRecorder, RX, TX, LLRF_DSP
+from uspas_llrf import dsp_config, CICWaveRecorder, RX, TX, LLRFLoop
 from uspas_llrf import regmap
 from uspas_llrf.regmap import WaveTrigSel, DacDriveSel, InlkFaultMode  # noqa: F401
 
 
-class LLRFShell(LLRF_DSP):
+class LLRFShell(LLRFLoop):
     def __init__(self, dsp_config=dsp_config['USPAS'], wave_samp_per=1, design=None):
         """Represent DSP modules in llrf_shell.v, which include separate RX
         and TX DDS for digital down and up conversion, where the TX DUC is

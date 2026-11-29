@@ -1,6 +1,6 @@
 `default_nettype none
 
-// ALSU design I/O of the base shell (llrf_dsp/llrf_shell.sv, plan 14c): the
+// ALSU design I/O of the base shell (rtl/core/llrf_shell.sv, plan 14c): the
 // external permits from and to the FO board (PMOD2) and the ARC detectors
 // (PMOD1), connected in top/alsu/design_mid.vh.
 package design_pkg;

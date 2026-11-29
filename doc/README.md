@@ -48,7 +48,7 @@ and Jupyter notebooks for demonstration and documentation.
   pip install -e .
   ```
 
-* All tools are native to Debian [Trixie](https://www.debian.org/releases/trixie/), where we used it in the `gitlab` Continuous Integration, as defined [.gitlab-ci.yml](.gitlab-ci.yml), including steps of:
+* All tools are native to Debian [Trixie](https://www.debian.org/releases/trixie/), where we used it in the `gitlab` Continuous Integration, as defined [.gitlab-ci.yml](../.gitlab-ci.yml), including steps of:
   * Coding style sanity checking using `flake8`;
   * `cocotb` LLRF DSP behavioral verification;
   * Clock domain crossing validation;
@@ -69,37 +69,37 @@ The following of pre-defined LLRF applications are supported, and their frequenc
 Detailed description of settings:
 
 * LLRF DSP:
-  All configurations are contained in [uspas_llrf/settings.json](uspas_llrf/settings.json).
+  All configurations are contained in [uspas_llrf/settings.json](../uspas_llrf/settings.json).
 * Board Support:
-  For each application, customized hardware settings and LLRF configurations can be found in `soc/<design>/` (for example [soc/uspas](soc/uspas)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
+  For each application, customized hardware settings and LLRF configurations can be found in `soc/<design>/` (for example [soc/uspas](../soc/uspas)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
 
 ## System-On-Chip architecture
 
 A RISC-V soft core [PicoRV32](https://github.com/YosysHQ/picorv32) is used for peripheral control, booting and diagnostics.
 We leverage the cross-compiler tool and common modules described in Berkeley Lab's [Bedrock](https://github.com/BerkeleyLab/Bedrock/tree/master/soc/picorv32) repository.
 
-The design can be found in [soc/common](soc/common), where:
+The design can be found in [soc/common](../soc/common), where:
 
 * Open source RTL simulation:
-  See [soc/common/sim](soc/common/sim), for the booting process, using purely icarus verilog.
+  See [soc/common/sim](../soc/common/sim), for the booting process, using purely icarus verilog.
 * Full RTL simulation:
-  See [soc/common/top_sim](soc/common/top_sim). This simulation process requires Xilinx vivado command tools like `xvlog` and `xelab`, for building and execution respectively.
+  See [soc/common/top_sim](../soc/common/top_sim). This simulation process requires Xilinx vivado command tools like `xvlog` and `xelab`, for building and execution respectively.
   This allows the use of UNISIM models provided by vivado's installation package, for a complete behavioral verification of Xilinx primitives including XADC, ISERDES, etc, which is needed for the development of board support package with LVDS digitizer interface.
-* Hardware test: See [soc/common/synth](soc/common/synth), where two functions are implemented:
+* Hardware test: See [soc/common/synth](../soc/common/synth), where two functions are implemented:
   * Synthesis: A minimal structured bitstream file containing only the soft core and essential peripherals.
   * Boot-loading: The CPU program memory in the deployed production bitstream can be updated using a boot-loading process thanks to a built-in bootloader.
     This is a well known technique in embedded system designs, and provides flexible and quick iterations for development / troubleshooting.
-    Details and examples can be found in [soc/common/synth/README.md](soc/common/synth/README.md).
+    Details and examples can be found in [soc/common/synth/README.md](../soc/common/synth/README.md).
 
 ## Top level synthesize
 
-We use LBNL Bedrock's Makefile based building system to find dependencies and synthesize the bitstream file in `top/<design>/` (for example [top/uspas](top/uspas)), with shared rules and sources in [top/common](top/common). The top level RTL `marble_zest_top.sv` assembles the soft core, board support package and LLRF DSP together.
+We use LBNL Bedrock's Makefile based building system to find dependencies and synthesize the bitstream file in `top/<design>/` (for example [top/uspas](../top/uspas)), with shared rules and sources in [top/common](../top/common). The top level RTL `marble_zest_top.sv` assembles the soft core, board support package and LLRF DSP together.
 
 ## Board Support Package (BSP)
 
 ### FPGA carrier ([Marble](https://github.com/BerkeleyLab/marble))
 
-See [marble_bsp/marble_bsp.sv](marble_bsp/marble_bsp.sv), which features:
+See [marble_bsp/marble_bsp.sv](../marble_bsp/marble_bsp.sv), which features:
 
 * LBNL local bus control interface;
 * LBNL Gigabit Ethernet UDP engine ([Packet Badger](https://github.com/BerkeleyLab/Bedrock/tree/master/badger));
@@ -127,10 +127,10 @@ $$
 
 ### Numerical Models for simulation
 
-  A collection of LLRF DSP numerical models can be found in [uspas_llrf/model/llrf_dsp.py](uspas_llrf/model/llrf_dsp.py), which is shared among all simulations.
+  A collection of LLRF DSP numerical models can be found in [uspas_llrf/model/llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py), which is shared among all simulations.
 
-  The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf/model/cavity.json](uspas_llrf/model/cavity.json).
-  The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](doc/lti.ipynb).
+  The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf/settings.json](../uspas_llrf/settings.json) (`cav_config`).
+  The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](lti.ipynb).
 
 ### IQ representation conventions
 
@@ -167,13 +167,13 @@ The DSP implementation is shown in the following figure. It is consisted of a ph
 
 * RTL implementation
 
-  See [llrf_dsp/dds.v](llrf_dsp/dds.v).
+  See [rtl/dsp/dds.v](../rtl/dsp/dds.v).
 
   ![DDS](./fig/dds.drawio.svg)
 
 * Simulation
 
-  See [llrf_dsp/tests/dds](llrf_dsp/tests/dds).
+  See [rtl/tests/dds](../rtl/tests/dds).
 
 ### Digital Down-Conversion (DDC)
 
@@ -216,15 +216,15 @@ $$
 
 * RTL implementation
 
-  RTL implementation is in [`noniq_ddc.v`](llrf_dsp/noniq_ddc.v), where a serialized stream of IQ data is generated, with a gain of $\sin(\omega_d)$.
+  RTL implementation is in [`noniq_ddc.v`](../rtl/dsp/noniq_ddc.v), where a serialized stream of IQ data is generated, with a gain of $\sin(\omega_d)$.
 
-  An interpolation module `fiq_interp.v` is used to convert to parallel I and Q sample streams. A DC-blocking module `fwashout.v` is inserted before the `noniq_ddc.v`. The full DDC is packaged in [`ddc.v`](llrf_dsp/ddc.v).
+  An interpolation module `fiq_interp.v` is used to convert to parallel I and Q sample streams. A DC-blocking module `fwashout.v` is inserted before the `noniq_ddc.v`. The full DDC is packaged in [`ddc.v`](../rtl/dsp/ddc.v).
 
   ![DDC](./fig/ddc.drawio.svg)
 
 * Simulation
 
-  See [llrf_dsp/tests/ddc](llrf_dsp/tests/ddc).
+  See [rtl/tests/ddc](../rtl/tests/ddc).
 
 ### Digital Up-Conversion (DUC)
 
@@ -281,7 +281,7 @@ The following figure illustrates two cases of modulation at carrier frequency $f
 
 * Simulation
 
-  See [llrf_dsp/tests/duc](llrf_dsp/tests/duc).
+  See [rtl/tests/duc](../rtl/tests/duc).
 
 This approach is consistent with the NCO Modulator in many RF-DACs such as the [AD9174 (Figure 79)](https://www.analog.com/media/en/technical-documentation/data-sheets/AD9174.pdf), and the [AMD RFSoC](https://docs.amd.com/r/en-US/pg269-rf-data-converter/RF-DAC-Numerical-Controlled-Oscillator-and-Mixer) with its [NCO Setting](https://docs.amd.com/r/en-US/pg269-rf-data-converter/NCO-Frequency-Conversion), where a standalone NCO with configurable frequency and phase is instantiated, allowing 1st or 2nd Nyquist zone modulation. For 2nd Nyquist zone operation, most DACs has a Mix-Mode available to increase the amplitude response.
 
@@ -293,15 +293,15 @@ A pair of CORDIC are used to convert the complex signal to between rectangular a
 
 * RTL implementation
 
-  See [llrf_dsp/dsp_core.v](llrf_dsp/dsp_core.v), as shown in the following diagram:
+  See [rtl/dsp/dsp_core.v](../rtl/dsp/dsp_core.v), as shown in the following diagram:
 
   ![feedback controller](./fig/dsp_core.drawio.svg)
 
 * Simulation
 
-  See [llrf_dsp/tests/llrf_dsp](llrf_dsp/tests/llrf_dsp).
+  See [examples/llrf_loop](../examples/llrf_loop).
 
-  [`cocotb`](https://docs.cocotb.org/en/stable/index.html) tests will go through all test cases for various frequency settings, each has a test of RX, open loop and close loop responses. The results are integrated as part of the gitlab Continuous Integration, where the configuration can be found at [.gitlab-ci.cml](.gitlab-ci.cml).
+  [`cocotb`](https://docs.cocotb.org/en/stable/index.html) tests will go through all test cases for various frequency settings, each has a test of RX, open loop and close loop responses. The results are integrated as part of the gitlab Continuous Integration, where the configuration can be found at [.gitlab-ci.yml](../.gitlab-ci.yml).
 
 ### Loop transfer function (Bode plot)
 
@@ -346,7 +346,7 @@ A chirp generated in RTL (a second phase accumulator ramping the dds's phase ste
 
 ### Waveform recorder
 
-Three functions are integrated in the [llrf_dsp/cic_waves.sv](llrf_dsp/cic_waves.sv):
+Three functions are integrated in the [rtl/core/cic_waves.sv](../rtl/core/cic_waves.sv):
 
 * Dynamic waveform with a run-time configurable CIC filter and channel selector. The decimation factor is the production of `cic_base_period` and `wave_samp_per` registers. The CIC filter response and calibration factors are calculated at the `CICWaveRecorder` class in `llrf_dsp.py`.
 * A circular buffer that captures the CIC waveform, associated with diagnostic data including minimum and maximum value of each channel, 64 bit timestamp and fault status. Trigger logic, pre and post trigger buffer, fault freezing features are included.
@@ -362,18 +362,18 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
   The processing architecture consists of three core stages:
   1. **Non-IQ Down-Conversion & CORDIC Detection**:
-     Raw ADC samples from the 4 pickup electrodes are downconverted to baseband $I/Q$ via [llrf_dsp/ddc.v](llrf_dsp/ddc.v) using a shared [llrf_dsp/dds.v](llrf_dsp/dds.v) Local Oscillator (NCO). A full-speed CORDIC vectoring engine ([submodules/bedrock/dsp/cordicg_b22.v](submodules/bedrock/dsp/cordicg_b22.v)) computes the instantaneous magnitude of each channel:
+     Raw ADC samples from the 4 pickup electrodes are downconverted to baseband $I/Q$ via [rtl/dsp/ddc.v](../rtl/dsp/ddc.v) using a shared [rtl/dsp/dds.v](../rtl/dsp/dds.v) Local Oscillator (NCO). A full-speed CORDIC vectoring engine (`cordicg_b22.v`, generated by [cordicgx.py](../submodules/bedrock/cordic/cordicgx.py)) computes the instantaneous magnitude of each channel:
      $$A_i = \sqrt{I_i^2 + Q_i^2}, \quad i \in \{A, B, C, D\}$$
 
      This is common to LLRF Non-IQ DDC logic and can be shared.
 
-  2. **Cascaded 3-Stage CIC Decimation Filters** ([llrf_dsp/cic_mag3.v](llrf_dsp/cic_mag3.v)):
-     Three series second-order CIC decimators ([llrf_dsp/cic_simple2.v](llrf_dsp/cic_simple2.v), DC gain normalized to 1) filter and downsample the button amplitudes sequentially with decimation strobes generated by [llrf_dsp/cic_timing.v](llrf_dsp/cic_timing.v):
+  2. **Cascaded 3-Stage CIC Decimation Filters** ([examples/bpm/cic_mag3.v](../examples/bpm/cic_mag3.v)):
+     Three series second-order CIC decimators ([examples/bpm/cic_simple2.v](../examples/bpm/cic_simple2.v), DC gain normalized to 1) filter and downsample the button amplitudes sequentially with decimation strobes generated by [rtl/dsp/cic_timing.v](../rtl/dsp/cic_timing.v):
      * **Turn-by-Turn (TbT, Stage 0)**: Decimated by $R_0 = 2^{\text{EX0}}$
      * **Fast Acquisition (FA, Stage 1)**: Cascaded after Stage 0 and decimated by $R_1 = 2^{\text{EX1}}$ (cumulative decimation $R_{\text{FA}} = 2^{\text{EX0} + \text{EX1}}$)
      * **Slow Acquisition (SA, Stage 2)**: Cascaded after Stage 1 and decimated by $R_2 = 2^{\text{EX2}}$ (cumulative decimation $R_{\text{SA}} = 2^{\text{EX0} + \text{EX1} + \text{EX2}}$)
 
-  3. **Difference-over-Sum ($\Delta / \Sigma$) Position Engine** ([llrf_dsp/positionCalc.v](llrf_dsp/positionCalc.v)):
+  3. **Difference-over-Sum ($\Delta / \Sigma$) Position Engine** ([examples/bpm/positionCalc.v](../examples/bpm/positionCalc.v)):
      The filtered button amplitudes ($A=0, B=1, C=2, D=3$) feed a time-multiplexed pipelined divider and multiplier to compute normalized beam positions and beam intensity:
 
      $$S = A + B + C + D$$
@@ -388,11 +388,11 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 * **Simulation & Verification**
 
-  See [llrf_dsp/tests/cic_bpm](llrf_dsp/tests/cic_bpm).
+  See [examples/bpm](../examples/bpm).
 
-  The cocotb testbench in [llrf_dsp/tests/cic_bpm/test_cic_bpm.py](llrf_dsp/tests/cic_bpm/test_cic_bpm.py) (with top-level wrapper [llrf_dsp/tests/cic_bpm/test_cic_bpm.sv](llrf_dsp/tests/cic_bpm/test_cic_bpm.sv)) tests the complete DSP chain from multi-channel RF ADC inputs through DDC, CORDIC magnitude detection, 3-stage series CIC filters, and position calculation:
+  The cocotb testbench in [examples/bpm/test_cic_bpm.py](../examples/bpm/test_cic_bpm.py) (with top-level wrapper [examples/bpm/test_cic_bpm.sv](../examples/bpm/test_cic_bpm.sv)) tests the complete DSP chain from multi-channel RF ADC inputs through DDC, CORDIC magnitude detection, 3-stage series CIC filters, and position calculation:
   * Drives 4 button channels with simulated RF sinusoidal carriers, DC offset, and random noise.
-  * Analytical Python DSP models (`BPM`, `CICFilter`, `CICSimple2` in [uspas_llrf/model/dsp.py](uspas_llrf/model/dsp.py)) predict exact theoretical gains across the DDC, CORDIC, and CIC stages.
+  * Analytical Python DSP models (`BPM`, `CICFilter`, `CICSimple2` in [uspas_llrf/model/dsp.py](../uspas_llrf/model/dsp.py)) predict exact theoretical gains across the DDC, CORDIC, and CIC stages.
   * Automated `check_sig()` assertions verify that measured TbT, FA, and SA signal sums ($S$) and calculated positions converge to analytical values with $< 0.01\%$ error across multiple facility configurations (`ALSU`, `USPAS`, `LEMP`, `AWA`).
 
 ### LLRF Shell
@@ -405,9 +405,9 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 * Simulation
 
-  See [llrf_dsp/tests/llrf_shell](llrf_dsp/tests/llrf_shell).
+  See [designs/uspas/tb/llrf_shell](../designs/uspas/tb/llrf_shell).
 
-  A complete instantiation of `llrf_shell.v` and its pre-processed application settings is tested under `cocotb` verification through the LBNL [Local Bus](https://github.com/BerkeleyLab/Bedrock/tree/master/localbus) control interface, which include:
+  A complete instantiation of `llrf_shell.sv` and its pre-processed application settings is tested under `cocotb` verification through the LBNL [Local Bus](https://github.com/BerkeleyLab/Bedrock/tree/master/localbus) control interface, which include:
   * A test signal driving an ADC channel with known frequency, amplitude and phase, for testing RX path including down-conversion;
   * A looped-back signal from one DAC channel to an ADC channel, for testing TX path including up-conversion;
   * A looped-back signal from the other DAC channel to an ADC channel, for testing feedback loop settings and closed-loop response;
@@ -418,9 +418,9 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 * Calibration
 
-  The numerical DSP transfer function of each building element in `llrf_shell.v` are modeled in [uspas_llrf/model/llrf_dsp.py](uspas_llrf/model/llrf_dsp.py).
+  The numerical DSP transfer function of each building element in `llrf_shell.v` are modeled in [uspas_llrf/model/llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py).
 
-  The DSP models are used in both `cocotb` simulaiton, and the Python driver in [uspas_llrf//app](uspas_llrf//app), where the calibration factors are illustrated in the following diagram:
+  The DSP models are used in both `cocotb` simulaiton, and the Python driver in [uspas_llrf/app](../uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
 
   ![llrf_shell_cal](./fig/llrf_shell_cal.drawio.svg)
 
@@ -428,7 +428,7 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 ### Python IO
 
-An example python class for packaging the LLRF application can be found in [uspas_llrf//app](uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases.
+An example python class for packaging the LLRF application can be found in [uspas_llrf/app](../uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases.
 
 ### EPICS IOC
 

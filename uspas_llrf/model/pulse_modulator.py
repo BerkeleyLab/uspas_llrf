@@ -1,7 +1,7 @@
-"""Bit-accurate, cycle-level models of llrf_dsp/pulse_gen.v and the pulse
-and sinusoidal modulation in llrf_dsp/loop_ctrl.sv, used as cocotb
+"""Bit-accurate, cycle-level models of rtl/dsp/pulse_gen.v and the pulse
+and sinusoidal modulation in rtl/core/loop_ctrl.sv, used as cocotb
 scoreboards. The sinusoid (loop_ctrl's dds) is an input to step(): the dds
-itself is checked by llrf_dsp/tests/ntw_dds.
+itself is checked by rtl/tests/sin_dds.
 
 Each step() is one dsp_clk rising edge: next values are computed from the
 current register state and the inputs, then committed.

@@ -173,7 +173,7 @@ def test_readback_windows(design):
 
 # --- block config structs: <inst>_cfg_t in llrf_shell_pkg.sv ---------------
 
-PKG = TOP / 'llrf_dsp' / 'llrf_shell_pkg.sv'
+PKG = TOP / 'rtl' / 'core' / 'llrf_shell_pkg.sv'
 CFG_STRUCT = re.compile(r"typedef struct packed \{(.*?)\}\s*(\w+)_cfg_t;", re.S)
 CFG_MEMBER = re.compile(r"^\s*logic\s+(signed\s+)?(?:\[([\w+\- ]+):(\d+)\])?\s*(\w+);[ \t]*(//\s*strobe)?", re.M)
 
@@ -247,7 +247,7 @@ def test_inst_array(tmp_path):
     if sv2v is None:
         pytest.skip("sv2v not found")
     typedef = "    typedef struct packed { logic [31:0] width; logic [31:0] delay; } trg_cfg_t;\n"
-    files = {'localbus_pkg.sv': (TOP / 'localbus' / 'localbus_pkg.sv').read_text(),
+    files = {'localbus_pkg.sv': (TOP / 'rtl' / 'localbus' / 'localbus_pkg.sv').read_text(),
              'llrf_shell_pkg.sv': PKG.read_text().replace("endpackage", typedef + "endpackage"),
              'llrf_shell_regmap_pkg.sv': pkg, 'llrf_shell_regs.sv': regs}
     for name, text in files.items():

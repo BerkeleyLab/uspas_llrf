@@ -4,11 +4,11 @@ from uspas_llrf import dsp_config, to_signed, wrap_phase
 from uspas_llrf import LLRFModule, RX, TX
 
 
-class LLRF_DSP(LLRFModule):
+class LLRFLoop(LLRFModule):
     def __init__(self, config=dsp_config['USPAS']):
-        """Math model that represents `llrf_dsp.v` to include DDC, DUC
-        and feedback controller in `dsp_core.v`.
-        See cocotb simulation in `test_llrf_dsp.py`.
+        """Math model that represents `examples/llrf_loop/llrf_loop.v` to
+        include DDC, DUC and feedback controller in `dsp_core.v`.
+        See cocotb simulation in `examples/llrf_loop/test_llrf_loop.py`.
 
         Args:
             dsp_config (str): Application configuration key (aka FSET),
@@ -108,3 +108,6 @@ class LLRF_DSP(LLRFModule):
         """
         scale = 360 if deg else (2 * np.pi)
         return wrap_phase(phs_cnt / 2**width * scale)
+
+
+LLRF_DSP = LLRFLoop  # the former name

@@ -1,6 +1,6 @@
 """Decoder for the slow_bridge diagnostics block of cic_waves.
 
-The slow block (llrf_dsp/slow_bridge_shell.v) snapshots auxiliary data
+The slow block (rtl/dsp/slow_bridge_shell.v) snapshots auxiliary data
 synchronously with a waveform buffer transfer and exposes it as 16-bit
 words on the local bus at dsp_slow_data (0x10900, see static_regmap.json).
 Word layout, starting at offset 0x11:

@@ -1,0 +1,73 @@
+[timestart] 0
+[size] 1258 559
+[pos] -1 -1
+*-24.583441 -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+[markername] AA
+[markername] BB
+[markername] CC
+[markername] DD
+[markername] EE
+[markername] FF
+[markername] GG
+[markername] HH
+[markername] II
+[markername] JJ
+[markername] KK
+[markername] LL
+[markername] MM
+[markername] NN
+[markername] OO
+[markername] PP
+[markername] QQ
+[markername] RR
+[markername] SS
+[markername] TT
+[markername] UU
+[markername] VV
+[markername] WW
+[markername] XX
+[markername] YY
+[markername] ZZ
+[sst_width] 297
+[signals_width] 198
+[sst_expanded] 1
+[sst_vpaned_height] 140
+@8022
+sina[17:0]
+cosa[17:0]
+@8420
+cav_field[15:0]
+@28
+loop0_amp_enable
+loop0_amp_reset
+loop0_phs_enable
+loop0_phs_reset
+@8420
+llrf_loop.amp_measured[17:0]
+@20000
+-
+@8420
+llrf_loop.phs_measured[17:0]
+@20000
+-
+@8420
+llrf_loop.field_i[17:0]
+@20000
+-
+@8420
+llrf_loop.field_q[17:0]
+@20000
+-
+@420
+llrf_loop.rx_phase_offset[18:0]
+llrf_loop.tx_phase_offset[18:0]
+@8420
+llrf_loop.drive_i[17:0]
+@20000
+-
+@8420
+llrf_loop.drive_q[17:0]
+@20000
+-
+[pattern_trace] 1
+[pattern_trace] 0

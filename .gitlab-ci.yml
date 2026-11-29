@@ -65,23 +65,34 @@ default:
   # all Python (flake8)
   python: &python
     - uspas_llrf/**/*.{py,json}
-    - llrf_dsp/tests/**/*.py
+    - rtl/tests/**/*.py
+    - examples/**/*.py
     - marble_bsp/bsp_regmap.py
-  # shell blocks and their tests
-  llrf_dsp: &llrf_dsp
-    - llrf_dsp/**/*.{v,sv,vh,svh,vlt,py,mk}
-    - llrf_dsp/**/Makefile
-  # shell RTL only (no tests)
-  llrf_dsp_rtl: &llrf_dsp_rtl
-    - llrf_dsp/*.{v,sv,vh,svh}
+  # portable RTL and its unit tests
+  rtl: &rtl
+    - rtl/**/*.{v,sv,vh,svh,vlt,py,mk}
+    - rtl/**/Makefile
+  # the shell's RTL only (no tests, no localbus)
+  rtl_src: &rtl_src
+    - rtl/{dsp,core,frontend}/*.{v,sv,vh,svh,vlt}
+  # what the shell testbenches and checks share: cocotb rules, the base
+  # shell's wrapper, the CDC skin
+  rtl_tb: &rtl_tb
+    - rtl/tests/*.{mk,py}
+    - rtl/tests/llrf_shell/*
+    - rtl/tests/llrf_shell_cdc/*
   # localbus RTL, shared by the shell, the BSP and the SoC
   localbus: &localbus
-    - localbus/*.{v,sv,vh,svh}
+    - rtl/localbus/*.{v,sv,vh,svh}
+  # the teaching examples (USPAS)
+  examples: &examples
+    - examples/**/*.{v,sv,vh,py,mk}
+    - examples/**/Makefile
   # design shells, register maps and their testbenches, all designs
   designs: &designs
     - designs/**/*.{v,sv,vh,svh,py,json,mk}
     - designs/**/Makefile
-  # build rules shared by all designs (the base shell, llrf_dsp/llrf_shell.sv, is in llrf_dsp_rtl)
+  # build rules shared by all designs (the base shell, rtl/core/llrf_shell.sv, is in rtl_src)
   designs_shared: &designs_shared
     - designs/rules.mk
   marble_bsp: &marble_bsp
@@ -118,7 +129,7 @@ default:
   soc: &rules_soc
     - changes: *common
     - changes: *regmap_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
@@ -130,7 +141,7 @@ default:
   rtl: &rules_rtl
     - changes: *common
     - changes: *regmap_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
@@ -144,14 +155,14 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf llrf_dsp/tests marble_bsp/bsp_regmap.py
+   - flake8 uspas_llrf rtl/tests examples marble_bsp/bsp_regmap.py
 
 regmap_test:
   stage: test
   rules:
     - changes: *common
     - changes: *test_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
     - changes: *designs
   script:
@@ -162,30 +173,40 @@ sv_lint:
   rules:
     - changes: *common
     - changes: *regmap_py
-    - changes: *llrf_dsp
+    - changes: *rtl
     - changes: *localbus
     - changes: *designs
   script:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
 
-llrf_dsp_test:
+rtl_test:
   stage: test
   rules:
     - changes: *common
     - changes: *test_py
-    - changes: *llrf_dsp
-    - changes: *localbus
+    - changes: *rtl
   script:
-    - cd llrf_dsp
-    - make
+    - make -C rtl/tests
+
+examples_test:
+  stage: test
+  rules:
+    - changes: *common
+    - changes: *test_py
+    - changes: *examples
+    - changes: *rtl_src
+    - changes: *rtl_tb
+  script:
+    - make -C examples
 
 lemp_unit_test:
   stage: test
   rules:
     - changes: *common
     - changes: *test_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
+    - changes: *rtl_tb
     - changes:
         - designs/rules.mk
         - designs/lemp/**/*.{v,sv,vh,svh,py,json,mk}
@@ -198,25 +219,25 @@ llrf_cdc_test:
   rules:
     - changes: *common
     - changes: *regmap_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
+    - changes: *rtl_tb
     - changes:
         - designs/rules.mk
         - designs/uspas/*.{v,sv,vh,svh,py}
         - designs/uspas/Makefile
   script:
-    - cd designs/uspas
-    - make llrf_shell_expand.v && make llrf_shell_cdc.txt
+    - make -C rtl/tests/llrf_shell_cdc DESIGN=uspas
   artifacts:
     when: always
     paths:
-      - designs/uspas/llrf_shell_cdc.txt
+      - rtl/tests/llrf_shell_cdc/llrf_shell_cdc.txt
 
 lemp_interlock_test:
   stage: test
   rules: &rules_interlock
     - changes: *common
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes:
         - designs/lemp/interlock/**/*
   script:
@@ -247,8 +268,9 @@ llrf_shell_test:
   rules:
     - changes: *common
     - changes: *test_py
-    - changes: *llrf_dsp_rtl
+    - changes: *rtl_src
     - changes: *localbus
+    - changes: *rtl_tb
     - changes: *designs_shared
     - changes: *target_tests
   script:
@@ -315,6 +337,7 @@ soc_synthesis:
     paths:
       - soc/common/synth/*.bit
       - soc/common/synth/_xilinx/*.runs/impl_1/*.rpt
+      - soc/common/synth/_xilinx/*/cdc_report.rpt
 
 llrf_synthesis:
   stage: synthesis
@@ -327,6 +350,8 @@ llrf_synthesis:
     paths:
       - top/${TARGET}/*.bit
       - top/${TARGET}/_xilinx/*.runs/impl_1/*.rpt
+      # project_rpt (marble_zest_top.tcl): cdc_report, imp_timing, imp_power, imp_datasheet
+      - top/${TARGET}/_xilinx/*.runs/*.rpt
   parallel:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa]
