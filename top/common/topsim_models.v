@@ -41,3 +41,19 @@ assign {BUSY, EOC, EOS, OT, JTAGBUSY, JTAGLOCKED, JTAGMODIFIED} = 0;
 assign CHANNEL = 0;
 assign MUXADDR = 0;
 endmodule
+
+// OBUFDS: LEMP's HDMI trigger outputs (top/lemp/design_mid.vh, outside
+// SIMULATE), elaborated by the top-level Yosys CDC check (topsim_cdc.txt),
+// which reads the frame without SIMULATE. A differential output buffer.
+module OBUFDS #(
+    parameter CAPACITANCE = "DONT_CARE",
+    parameter IOSTANDARD = "DEFAULT",
+    parameter SLEW = "SLOW"
+) (
+    input  I,
+    output O,
+    output OB
+);
+assign O = I;
+assign OB = ~I;
+endmodule

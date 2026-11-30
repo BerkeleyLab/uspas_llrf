@@ -311,6 +311,21 @@ topsim_test:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa, pip-ii]
 
+# the top-level Yosys CDC check (cdc_snitch over the topsim frame), against
+# top/common/topsim_cdc_waivers.txt
+topsim_cdc_test:
+  stage: test
+  rules: *rules_rtl
+  script:
+    - make -C top/${TARGET} topsim_cdc_check
+  artifacts:
+    when: always
+    paths:
+      - top/${TARGET}/topsim_cdc.txt
+  parallel:
+    matrix:
+      - TARGET: [alsu, uspas, lemp, awa, pip-ii]
+
 soc_system_test:
   stage: test
   rules: *rules_soc
@@ -344,6 +359,7 @@ llrf_synthesis:
   rules: *rules_rtl
   script:
     - make -C top/${TARGET}
+    - make -C top/${TARGET} cdc_check
   artifacts:
     name: "$CI_JOB_NAME-$CI_COMMIT_REF_NAME"
     expire_in: 4 weeks

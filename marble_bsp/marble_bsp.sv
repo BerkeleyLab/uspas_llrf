@@ -113,7 +113,10 @@ evr_gt_wrapper #(
 
 // Total miscellaneous
 // See below for mac_status assignment
-reg [7:0] mac_status_r=0;  always @(posedge lb_clk) mac_status_r <= mac_status;
+// mac_status (GMII rx/tx clocks: the heartbeats and activity strobes)
+// synchronized to lb_clk bit by bit: two ASYNC_REG stages each
+logic [7:0] mac_status_r;
+reg_tech_cdc mac_status_cdc [7:0] (.I(mac_status), .C(lb_clk), .O(mac_status_r));
 
 // ---------------------
 // Measure and report GT RX recovered clock
