@@ -36,7 +36,7 @@ GT_TCL  ?= $(BEDROCK_DIR)/serial_io/EVG_EVR/gt_tcl/evr_gtx.tcl
 PIN_MAP ?= $(TOP_COMMON_DIR)/pin_map.csv
 vpath %.c $(BUILD_DIR)
 
-.PHONY: all system_config system_test system_console_test evr_test console clean topsim topsim_test
+.PHONY: all system_config system_test system_console_test evr_test console clean topsim topsim_test cdc_check cdc_baseline topsim_cdc_check
 all: $(TARGET)_top_$(DESIGN).bit
 
 SUB_IP_DIR = $(BSP_DIR)/ $(DESIGNS_DIR)/$(DESIGN)/
@@ -111,6 +111,15 @@ $(TARGET)_top.d: $(TARGET)_top.f system_top.xdc $(SOC_BUILD_DIR)/system32.dat
 #: Build bitstream
 $(TARGET)_top_$(DESIGN).bit: $(TOP_COMMON_DIR)/$(TARGET)_top.tcl $(GT_TCL) $(GITID_TCL) $(TARGET)_top.d bit_stamp_mod
 	$(VIVADO_CMD) -source $< -tclargs $(TARGET)_top.d $(DESIGN) "$(SYNTH_OPT)" $(GITID_TCL) $(GT_TCL)
+
+#: Vivado's CDC report (report_cdc after implementation, with the waivers of
+#: cdc_waivers.tcl) against the design's baseline, cdc_baseline.json: fails
+#: on a Critical count above it (plan 14e). cdc_baseline records a new one.
+CDC_REPORT = _xilinx/$(TARGET)_top_$(DESIGN).runs/cdc_report.rpt
+cdc_check:
+	$(PYTHON) $(TOP_COMMON_DIR)/cdc_summary.py $(CDC_REPORT) --check cdc_baseline.json
+cdc_baseline:
+	$(PYTHON) $(TOP_COMMON_DIR)/cdc_summary.py $(CDC_REPORT) --write cdc_baseline.json
 
 IP_ADDRESS = 192.168.19.$(MARBLE_SERIAL)
 
@@ -242,6 +251,13 @@ topsim_yosys.json: topsim.f topsim_sv2v.v system32.hex $(CDC_EXTRA_V) $(BUILD_DI
 	$(YOSYS) $(YOSYS_QUIET) -p "read_verilog -defer $(YOSYS_JSON_OPTION) $(CDC_DEFS) $$(sed -n 's/^+incdir+/-I/p' $< | tr '\n' ' ') \
 		topsim_sv2v.v $$(grep '\.v$$' $< | grep -vxF $(LINT_PORTS_ONLY) | tr '\n' ' ') $(CDC_EXTRA_V); \
 		hierarchy -top marble_zest_frame; script $(BUILD_DIR)/cdc_snitch_proc.ys; write_json $@"
+
+#: the top-level Yosys CDC check against its waivers (topsim_cdc_waivers.txt):
+#: fails on a BAD crossing no waiver covers. cdc_snitch exits non-zero on any
+#: BAD, so its status is ignored and yosys_cdc_check.py decides.
+topsim_cdc_check: topsim_yosys.json
+	-$(PYTHON) $(BUILD_DIR)/cdc_snitch.py $< -o topsim_cdc.txt
+	$(PYTHON) $(TOP_COMMON_DIR)/yosys_cdc_check.py topsim_cdc.txt $(TOP_COMMON_DIR)/topsim_cdc_waivers.txt
 
 #: boot the simulated top and check it over LEEP (topsim_test.py)
 topsim_test: topsim $(TARGET).json
