@@ -67,7 +67,7 @@ flowchart LR
 - `designs/lemp/design_pkg.sv`: the types of the LEMP shell's `design_in` and `design_out` ports (interlock latches, SSSB, DDS LO, PMOD triggers, EVR events), which `design_mid.vh` drives and uses;
 - `design.xdc`: the PMOD pulls.
 
-The `Makefile` defines release the PMODs from the SoC (`DESIGN_OWNS_PMOD1/2`, `DESIGN_OWNS_ZEST_PMOD1/2`), and add segment 2 to the localbus read mux (`DESIGN_LB_SEG2`).
+The `Makefile` adds segment 2 to the localbus read mux (`DESIGN_LB_SEG2`). The PMODs are the design's, as in every design (`design_mid.vh`).
 
 | Pins | Direction | Signal |
 |---|---|---|

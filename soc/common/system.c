@@ -75,31 +75,12 @@ void init(void) {
     _picorv32_irq_enable(1 << IRQ_UART0_RX);
     // GPIO pin config
     SET_GPIO1( BASE_GPIO, GPIO_OE_REG, GPIO_PIN_PCA9548_RST, 1 );
-    SET_GPIO8( BASE_GPIO, GPIO_OE_REG, GPIO_BYTE_TRIG_INP_SEL, 0x1F );
-    SET_GPIO8( BASE_GPIO, GPIO_OE_REG, GPIO_BYTE_TRIG_OUT_SEL, 0xFF );
     i2c_init( GPIO_PIN_I2C_SDA, GPIO_PIN_I2C_SCL );
     // reset PCA9548
     SET_GPIO1( BASE_GPIO, GPIO_OUT_REG, GPIO_PIN_PCA9548_RST, 0 );
     SET_GPIO1( BASE_GPIO, GPIO_OUT_REG, GPIO_PIN_PCA9548_RST, 1 );
-
-#ifndef SIMULATION
-    if (strcmp(USPAS_LLRF_FSET, "AWA") == 0) {
-        // enable 2 up converters in chassis
-        SET_GPIO1( BASE_GPIO, GPIO_OE_REG, GPIO_PIN_EN_UPCONV_0, 1 );
-        SET_GPIO1( BASE_GPIO, GPIO_OE_REG, GPIO_PIN_EN_UPCONV_1, 1 );
-        SET_GPIO1( BASE_GPIO, GPIO_OUT_REG, GPIO_PIN_EN_UPCONV_0, 1 );
-        SET_GPIO1( BASE_GPIO, GPIO_OUT_REG, GPIO_PIN_EN_UPCONV_1, 1 );
-
-        // Select ZEST_PMOD2 (J18) pin 1 as external trigger
-        SET_GPIO8( BASE_GPIO, GPIO_OUT_REG, GPIO_BYTE_TRIG_INP_SEL, 25 );
-    }
-    else if (strcmp(USPAS_LLRF_FSET, "USPAS") == 0) {
-        // Select Marble_PMOD1 (J12) pin 0 as external trigger input
-        SET_GPIO8( BASE_GPIO, GPIO_OUT_REG, GPIO_BYTE_TRIG_INP_SEL, 0 );
-        // Select Marble_PMOD1 (J12) pin 1 as internal trigger output
-        SET_GPIO8( BASE_GPIO, GPIO_OUT_REG, GPIO_BYTE_TRIG_OUT_SEL, 0b10 );
-    }
-#endif
+    // The trigger pins and up converter enables are fixed per design in
+    // top/<design>/design_mid.vh (designs/README.md, Chassis I/O).
 }
 
 int main(void) {
@@ -111,10 +92,6 @@ int main(void) {
 #else        // system_tb.v, faster
     uint32_t xadc_data;
     int temp;
-    // PMOD3[1] as trigger input
-    SET_GPIO8( BASE_GPIO, GPIO_OUT_REG, GPIO_BYTE_TRIG_INP_SEL, 25 );
-    // PMOD0[1] as trigger output
-    SET_GPIO8( BASE_GPIO, GPIO_OUT_REG, GPIO_BYTE_TRIG_OUT_SEL, 0b10 );
 
     SET_SFR1(BASE_XADC + XADC_BASE2_SFR, 0, SFR_BIT_XADC_RESET, 1);
     xadc_data = GET_REG(BASE_XADC + (XADC_CHAN_TEMP<<2));

@@ -6,3 +6,6 @@
 // lb_read_2, lb_rdata_2, ...) belong to the design; define DESIGN_LB_SEG2 (SYNTH_OPT in
 // top/<design>/Makefile) so the lb_rdata mux reads segment 2.
 assign design_in = '0;  // the base shell has no design I/O
+// no chassis I/O (designs/README.md): no external trigger pin, the PMODs
+// undriven
+assign ext_trigger = 1'b0;

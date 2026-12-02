@@ -102,7 +102,7 @@ make
 make -C top/uspas
 make -C top/awa
 # Building marble_zest.json (part of every build) checks its base addresses
-# against the localbus decode in top/common/marble_zest_mid.vh (check_lb_map.py)
+# against the localbus decode in top/common/marble_zest_mid.vh (lint/check_lb_map.py)
 ```
 
 ### 5a. Top-Level Checks (no Vivado)
@@ -117,7 +117,7 @@ make -C top/uspas lint
 # Verilator simulation of the top (marble_zest_frame.sv: no Zest, no Xilinx I/O),
 # then its CI test (topsim_test): boots the firmware's SIMULATION build and checks
 # the config ROM, every block's registers, the self-test and system_bist_pass
-# over LEEP, through a localhost UDP bridge (top/common/udp_tap.c; no tap device)
+# over LEEP, through a localhost UDP bridge (top/common/topsim/udp_tap.c; no tap device)
 make -C top/uspas topsim
 make -C top/uspas topsim_test
 # By hand: ./Vmarble_zest_frame in top/uspas, then leep://127.0.0.1:8030.
@@ -136,7 +136,9 @@ cd top/uspas
 # Program FPGA over OpenOCD (set MARBLE_SERIAL to the board's serial number)
 make system_config MARBLE_SERIAL=61
 
-# Test Ethernet and system self-test via LEEP (IP defaults to 192.168.19.<SERIAL>)
+# Test Ethernet, the git ID and the system self-test via LEEP (IP 192.168.19.<SERIAL>);
+# each check retries up to SYSTEM_TEST_TIMEOUT s (60), so no wait after system_config.
+# Without make: python -m uspas_llrf.tools.system_test <IP> --git-id <hash> [--console <tty>]
 make system_test MARBLE_SERIAL=61
 
 # Post-boot firmware check over the USB UART console (answers '?' with this commit's GIT_REV_ID)
@@ -193,7 +195,7 @@ uspas_llrf/
 │   ├── common/                # PicoRV32 RISC-V soft-core SoC (system.sv, firmware, sim/, top_sim/, synth/)
 │   └── <design>/              # Per-design firmware: design.mk, settings_design.h, init_zest.c, init_marble.c
 ├── top/
-│   ├── common/                # Top-level FPGA integration (`marble_zest_top.sv`), top_rules.mk, Vivado TCL, topsim
+│   ├── common/                # Top-level FPGA integration (`marble_zest_top.sv`, `marble_zest_mid.vh`), top_rules.mk; by task: synth/ (Vivado TCL, constraints, CDC waivers), lint/, topsim/, hw/ (programming)
 │   └── <design>/              # Per-design build directory (Makefile; optional design_mid.vh, design.xdc)
 ├── epics/                     # EPICS Display Builder UI screens (BOB files)
 └── doc/                       # System documentation and Jupyter demonstration notebooks

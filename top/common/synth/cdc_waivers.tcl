@@ -61,13 +61,6 @@ cdc_waive {CDC-10} {zest_inst/wfm_i/ram/.*/CLK} {zest_inst/wfm_i/mem_rdata_reg(\
 cdc_waive {CDC-1} {zest_inst/awg_i/config_reg_reg(\[[0-9]+\])?/C} {zest_inst/awg_i/counting_reg/D} \
     {awg_pack: the length is set before playback and held during it}
 
-# soc/common/system.sv: PMOD0's output enables (trig_out_sel, a GPIO register
-# set at boot) reach the trigger-input pin synchronizers through the IOBUFs
-# (enable, pad, input buffer); the pins are asynchronous inputs to
-# reg_tech_cdc anyway, and the enables are static settings.
-cdc_waive {CDC-10} {system_inst/gpio/gpioInst/sfrInst/sfRegsOut_reg(\[[0-9]+\])?/C} {system_inst/trig_pin_sync\[[0-9]+\]\.trigx/r1_reg/D} \
-    {system.sv: PMOD0 output enables (static GPIO) reach the pin synchronizers through the IOBUFs; the pins are asynchronous}
-
 # LEMP (designs/lemp, top/lemp): real crossings, waived until plan step 16
 # fixes them. The modulator status (top/lemp/design_mid.vh, the AND of two
 # dsp_clk registers) goes to pb_debouncer in lb_clk, whose state register

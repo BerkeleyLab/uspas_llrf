@@ -1,6 +1,10 @@
-// LEMP top-level IO and interlock, included at the end of marble_zest_mid.vh.
-// Enabled by the DESIGN_* defines in top/lemp/Makefile. From the LEMP
-// branch (2e25cd9) top/marble_zest, plan step 9e.
+// LEMP top-level IO and interlock, included at the end of marble_zest_mid.vh
+// (the chassis I/O, designs/README.md; segment 2 by DESIGN_LB_SEG2 in
+// top/lemp/Makefile). From the LEMP branch (2e25cd9) top/marble_zest, plan
+// step 9e.
+
+// no external trigger pin: LEMP triggers from the EVR (fiducial)
+assign ext_trigger = 1'b0;
 
 // ----------------------------------
 // the shell's design I/O (designs/lemp/design_pkg.sv)

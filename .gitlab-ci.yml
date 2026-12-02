@@ -103,7 +103,7 @@ default:
     - soc/common/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
     - soc/common/**/Makefile
   top_common: &top_common
-    - top/common/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp}
+    - top/common/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
   # one design's firmware and bitstream sources (matrix variable TARGET)
   target_rtl: &target_rtl
     - designs/$TARGET/*.{v,sv,vh,svh,py}
@@ -297,7 +297,7 @@ top_lint:
 # firmware (its SIMULATION build) and checks over LEEP, through a localhost
 # UDP bridge (no tap device): the config ROM, every block's registers, the
 # firmware's self-test and system_bist_pass, and no aliased registers
-# (top/common/topsim_test.py).
+# (top/common/topsim/topsim_test.py).
 topsim_test:
   stage: test
   rules: *rules_rtl
@@ -312,7 +312,7 @@ topsim_test:
       - TARGET: [alsu, uspas, lemp, awa, pip-ii]
 
 # the top-level Yosys CDC check (cdc_snitch over the topsim frame), against
-# top/common/topsim_cdc_waivers.txt
+# top/common/topsim/topsim_cdc_waivers.txt
 topsim_cdc_test:
   stage: test
   rules: *rules_rtl
