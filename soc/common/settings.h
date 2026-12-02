@@ -28,11 +28,8 @@
 #define GPIO_PIN_I2C_SDA             0
 #define GPIO_PIN_I2C_SCL             1
 #define GPIO_PIN_PCA9548_RST         2
-#define GPIO_PIN_EN_UPCONV_0         3
-#define GPIO_PIN_EN_UPCONV_1         4
-
-#define GPIO_BYTE_TRIG_INP_SEL       1
-#define GPIO_BYTE_TRIG_OUT_SEL       2
+// The chassis I/O (trigger pins, up converter enables) is fixed per design in
+// top/<design>/design_mid.vh, not set by firmware.
 
 // LOCALBUS register address:
 //   marble_zest_top.json:

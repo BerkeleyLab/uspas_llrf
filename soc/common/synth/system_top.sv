@@ -134,12 +134,8 @@ system #(
     .I2C_SCL        (I2C_SCL),
     .I2C_SDA        (I2C_SDA),
     .I2C_RST        (I2C_RST),
-    .PMOD0          (PMOD1),
-    .PMOD1          (PMOD2),
-    .PMOD2          (ZEST_PMOD1),
-    .PMOD3          (ZEST_PMOD2),
-    .dsp_clk        (clk),  // no DSP here; trig_to_dsp is unused
-    .trig_to_dsp    (),
+    // the board's PMODs stay ports (top.xdc, zest_fmc_dp.xdc), unused here:
+    // the chassis I/O is the design's (top/<design>/design_mid.vh)
     .uart_tx        (UART_TX),
     .uart_rx        (UART_RX),
     .trap           (trap ),

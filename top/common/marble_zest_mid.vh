@@ -51,8 +51,10 @@ wire reset_system = uart_cts_r | ~idelayctrl_ready;
 // 22 bit local bus address width
 // 4 bit msb multiplexing
 // 18 bit peripheral address width
-wire trig_from_dsp;
-wire trig_to_dsp;
+// the shell's trigger pins: design_mid.vh drives ext_trigger (dsp_clk, from
+// a chassis pin through reg_tech_cdc, or 0) and may put trig_out on a pin
+wire trig_out;
+wire ext_trigger;
 
 // SoC expansion port: design peripherals in design_mid.vh drive these when
 // the design defines DESIGN_SOC_EXPANSION (SYNTH_OPT in top/<design>/Makefile)
@@ -64,7 +66,7 @@ assign ext_mem_packed_ret = 33'b0;
 assign ext_irq = 4'b0;
 `endif
 
-wire        dsp_clk;  // the shell's; the SoC syncs the external trigger to it
+wire        dsp_clk;  // the shell's
 system #(
     .LB_READ_DELAY(LB_READ_DELAY),
     .SYSTEM_HEX_PATH(SOC_IMAGE)  // set by the file that includes this one
@@ -74,29 +76,6 @@ system #(
     .I2C_SCL        (I2C_SCL),
     .I2C_SDA        (I2C_SDA),
     .I2C_RST        (I2C_RST),
-`ifdef DESIGN_OWNS_PMOD1
-    .PMOD0          (),  // board PMOD1 used by design_mid.vh
-`else
-    .PMOD0          (PMOD1),
-`endif
-`ifdef DESIGN_OWNS_PMOD2
-    .PMOD1          (),  // board PMOD2 used by design_mid.vh
-`else
-    .PMOD1          (PMOD2),
-`endif
-`ifdef DESIGN_OWNS_ZEST_PMOD1
-    .PMOD2          (),  // ZEST_PMOD1 used by design_mid.vh
-`else
-    .PMOD2          (ZEST_PMOD1),
-`endif
-`ifdef DESIGN_OWNS_ZEST_PMOD2
-    .PMOD3          (),  // ZEST_PMOD2 used by design_mid.vh
-`else
-    .PMOD3          (ZEST_PMOD2),
-`endif
-    .dsp_clk        (dsp_clk),
-    .trig_from_dsp    (trig_from_dsp),
-    .trig_to_dsp    (trig_to_dsp),
     .uart_tx        (UART_TX),
     .uart_rx        (UART_RX),
     .trap           (trap ),
@@ -200,8 +179,8 @@ llrf_shell #(
     .gt_rxdata       (gt_rxdata),
     .gt_rxcharisk    (gt_rxcharisk),
     // to wave trigger
-    .trig_out        (trig_from_dsp),  // output
-    .ext_trigger     (trig_to_dsp),  // input
+    .trig_out        (trig_out),
+    .ext_trigger     (ext_trigger),  // dsp_clk
     .design_in       (design_in),
     .design_out      (design_out)
 );

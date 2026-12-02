@@ -11,17 +11,6 @@ module system #(
     inout           I2C_SDA,
     output          I2C_RST,
 
-    // physical pins
-    inout [7:0]     PMOD0,
-    inout [7:0]     PMOD1,
-    inout [7:0]     PMOD2,
-    inout [7:0]     PMOD3,
-
-    // logical pins
-    input           dsp_clk,        // clock of trig_to_dsp
-    input           trig_from_dsp,
-    output          trig_to_dsp,    // dsp_clk domain
-
     output          uart_tx,
     input           uart_rx,
 
@@ -311,56 +300,9 @@ assign ext_mem_packed_fwd = packed_cpu_fwd;
 /// #define GPIO_PIN_I2C_SDA             0
 /// #define GPIO_PIN_I2C_SCL             1
 /// #define GPIO_PIN_PCA9548_RST         2
-/// #define GPIO_PIN_EN_UPCONV_0         3
-/// #define GPIO_PIN_EN_UPCONV_1         4
-
-/// #define GPIO_BYTE_TRIG_INP_SEL       1
-/// #define GPIO_BYTE_TRIG_OUT_SEL       2
-
 assign I2C_SDA      = gpio_z[0];
 assign I2C_SCL      = gpio_z[1];
 assign I2C_RST      = gpio_z[2]; // to enable I2C mux, set high
-
-// --------------------------------------------------------------
-//  IO mapping
-// --------------------------------------------------------------
-
-wire [31:0] pmods = {PMOD3, PMOD2, PMOD1, PMOD0};
-
-// external trigger mapping to dsp, in dsp_clk: every pin and the select
-// (a GPIO register, registered here in clk because gpio_z combines the
-// GPIO's enable and value) cross into dsp_clk on their own synchronizers,
-// then the mux selects among synchronized pins, so no logic sits in front
-// of a synchronizer (a mux of the pins, or a select from clk, would). The
-// select is set at boot; while it changes, its bits may arrive a clock
-// apart, so the output can show another pin for a clock (a spurious edge).
-reg [4:0] trig_inp_sel = 0;
-always @(posedge clk) trig_inp_sel <= gpio_z[8 +: 5];
-wire [31:0] pmods_dsp;
-wire [4:0] trig_inp_sel_dsp;
-generate
-    genvar jx;
-    for (jx=0; jx<32; jx=jx+1) begin : trig_pin_sync
-        reg_tech_cdc trigx(.I(pmods[jx]), .C(dsp_clk), .O(pmods_dsp[jx]));
-    end
-    for (jx=0; jx<5; jx=jx+1) begin : trig_sel_sync
-        reg_tech_cdc selx(.I(trig_inp_sel[jx]), .C(dsp_clk), .O(trig_inp_sel_dsp[jx]));
-    end
-endgenerate
-assign trig_to_dsp = pmods_dsp[trig_inp_sel_dsp];
-
-// dsp trigger mapping to PMOD0
-wire [7:0] trig_out_sel = gpio_z[16 +: 8];
-generate
-    genvar ix;
-    for (ix=0; ix<8; ix=ix+1) begin
-        assign PMOD0[ix] = trig_out_sel[ix] ? trig_from_dsp : 1'bz;
-    end
-endgenerate
-
-// PMOD1 mapping to GPIO_Z[24:31]
-// assign PMOD1[7:0] = gpio_z[24 +: 8];
-
-// permits output: GPIO_PIN_EN_UPCONV_0, GPIO_PIN_EN_UPCONV_1
-assign PMOD2[7:6] = gpio_z[4:3];
+// The chassis I/O (PMODs, trigger pins) is the design's, in
+// top/<design>/design_mid.vh; the GPIO bits above 2 are unused.
 endmodule

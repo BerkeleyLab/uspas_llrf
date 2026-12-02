@@ -43,8 +43,6 @@ module system_tb;
     wire uart_tx;
     wire uart_rx;
     wire i2c_scl, i2c_sda, i2c_rst;
-    wire [7:0] PMOD0, PMOD1, PMOD2, PMOD3;
-    wire trig_from_dsp, trig_to_dsp;
 
     localparam LB_ADW = localbus_pkg::LB_BUS_AW;
     parameter LB_READ_DELAY=3;
@@ -83,13 +81,6 @@ module system_tb;
         .I2C_SCL            (i2c_scl),
         .I2C_SDA            (i2c_sda),
         .I2C_RST            (i2c_rst),
-        .PMOD0              (PMOD0),
-        .PMOD1              (PMOD1),
-        .PMOD2              (PMOD2),
-        .PMOD3              (PMOD3),
-        .dsp_clk            (clk),
-        .trig_from_dsp      (trig_from_dsp),
-        .trig_to_dsp        (trig_to_dsp),
         .uart_tx            (uart_tx),
         .uart_rx            (uart_rx),
         .trap               (trap ),
@@ -184,16 +175,5 @@ module system_tb;
         .SCL        ( i2c_scl ),
         .IOout      ( i2c_ioout)
     );
-
-    // simulate an external trigger connected to PMOD0[0] and PMOD3[0]
-    reg [15:0] clk_counter=0;
-    always @(posedge clk) clk_counter <= clk_counter + 1;
-    assign PMOD3[1] = (clk_counter > 10) ? clk_counter[12] : 1'bz;
-    // assign PMOD0[0] = (clk_counter > 10) ? clk_counter[11] : 1'bz;
-    always @(posedge trig_to_dsp) $display("\n ext trigger at time %g ns", $time);
-
-    // simulate an internal trigger
-    assign trig_from_dsp = clk_counter[11];
-    always @(posedge trig_from_dsp) $display("\n int trigger at time %g ns", $time);
 
 endmodule

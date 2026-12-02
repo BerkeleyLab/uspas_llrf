@@ -1,0 +1,6 @@
+# Waivers for the top-level Yosys CDC check (topsim_cdc.txt, make
+# topsim_cdc_check; yosys_cdc_check.py): BAD crossings that are artifacts of
+# the topsim frame, one regex per line on the BAD line's net name, then
+# " # " and the reason.
+
+# (none)

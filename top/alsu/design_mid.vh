@@ -1,6 +1,9 @@
-// ALSU board IO, included at the end of marble_zest_mid.vh.
-// Enabled by the DESIGN_OWNS_PMOD* and DESIGN_SOC_EXPANSION defines in
-// top/alsu/Makefile.
+// ALSU board IO, included at the end of marble_zest_mid.vh (the chassis I/O,
+// designs/README.md). The Modbus UART uses the SoC expansion port
+// (DESIGN_SOC_EXPANSION in top/alsu/Makefile).
+
+// no external trigger pin: the EVR times ALSU
+assign ext_trigger = 1'b0;
 
 // The shell's design I/O (designs/alsu/design_pkg.sv): the FO board's
 // permits on PMOD2 and the ARC detectors on PMOD1

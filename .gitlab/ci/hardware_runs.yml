@@ -32,7 +32,6 @@ alsu_run:
     - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
     - cd top/alsu
     - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - sleep 8
     - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
     - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
 
@@ -50,7 +49,6 @@ awa_run:
     - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
     - cd top/awa
     - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - sleep 8
     - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
     - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
 
@@ -72,7 +70,6 @@ lemp_run:
     - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
     - cd top/lemp
     - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - sleep 8
     - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
     - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
 
@@ -90,6 +87,5 @@ uspas_run:
     - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
     - cd top/uspas
     - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - sleep 8
     - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
     - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}

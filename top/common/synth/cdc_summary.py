@@ -73,7 +73,7 @@ def main():
             print(c)
         if failures:
             sys.exit('CDC check failed: Critical above the baseline (fix the crossing, '
-                     'or waive it in top/common/cdc_waivers.tcl with its reason): '
+                     'or waive it in top/common/synth/cdc_waivers.tcl with its reason): '
                      + '; '.join(failures))
         print('CDC check passed' + (' (changes above)' if changes else ''))
     else:
