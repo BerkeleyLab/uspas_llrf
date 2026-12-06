@@ -1,7 +1,7 @@
 """llrf_shell register map: declaration, address allocation and generated
 outputs (plan §2.4). Replaces newad for llrf_shell; the declaration classes
 and the allocation are in regdecl.py, shared with marble_bsp's map
-(marble_bsp/bsp_regmap.py).
+(platform/marble_zest/bsp/bsp_regmap.py).
 
 The base map is base_regs() (rw registers), base_status() (status words),
 base_blocks() (readback windows) and base_aliases(). A design extends the

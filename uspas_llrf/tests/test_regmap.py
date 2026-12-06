@@ -69,7 +69,7 @@ def test_regmap_compat(design):
 def test_modbus_names():
     """Every leep_name in the ALSU Modbus map exists in ALSU's JSON."""
     gen = build_json('alsu')
-    with open(TOP / 'soc' / 'alsu' / 'mb_addr_map.toml', 'rb') as f:
+    with open(TOP / 'designs' / 'alsu' / 'marble' / 'soc' / 'mb_addr_map.toml', 'rb') as f:
         mb = tomllib.load(f)
     missing = [f"{mb_name} = {entry}" for section in mb.values() for mb_name, entry in section.items()
                if entry[0] != 0 and (entry[0] not in gen or entry[1] >= 1 << gen[entry[0]]['addr_width'])]
@@ -129,7 +129,7 @@ def test_allocation(design):
 
 
 def load_header_script():
-    path = TOP / 'soc' / 'common' / 'llrf' / 'localbus_address_map.py'
+    path = TOP / 'platform' / 'marble_zest' / 'soc' / 'llrf' / 'localbus_address_map.py'
     spec = importlib.util.spec_from_file_location('localbus_address_map', path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

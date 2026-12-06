@@ -8,6 +8,7 @@ This directory contains the advanced DSP configuration and static register mappi
 - **`llrf_shell` Flavor**: **Baseline** (`rtl/core/llrf_shell.sv`, the default `SHELL_SRC`), with the pulse modulation of `loop_ctrl`
 - **Register map**: the base map in `uspas_llrf/regmap.py` (2k signal buffers, `0x800` stride)
 - **Testbench**: Uses unified cocotb runner `tb/llrf_shell/` based on `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell`.
+- **Board build**: `marble/` (`make -C designs/pip-ii/marble`), firmware in `marble/soc/`; chassis I/O in `marble/design_mid.vh`: the external trigger in on Zest PMOD2 [1].
 
 ---
 
@@ -87,6 +88,7 @@ flowchart LR
     'TX_NUM_DDS': 203,              # TX DDS Numerator
     'TX_DEN_DDS': 264,              # TX DDS Denominator (IF/Fs = 203/264)
     'TX_SECOND_NYQUIST': True,      # 2nd Nyquist zone enabled
+    'TX_AFE_SPECTRAL_FLIP': False,    # analog TX mixer spectral flip (XORed with the DUC's)
     'CIC_BASE_PERIOD': 33,          # CIC base decimation period
     'CIC_SHIFT_BASE': 7,
     'INLK_SHIFT_BASE': 11,

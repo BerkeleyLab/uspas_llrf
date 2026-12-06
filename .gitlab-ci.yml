@@ -67,7 +67,7 @@ default:
     - uspas_llrf/**/*.{py,json}
     - rtl/tests/**/*.py
     - examples/**/*.py
-    - marble_bsp/bsp_regmap.py
+    - platform/marble_zest/bsp/bsp_regmap.py
   # portable RTL and its unit tests
   rtl: &rtl
     - rtl/**/*.{v,sv,vh,svh,vlt,py,mk}
@@ -96,24 +96,23 @@ default:
   designs_shared: &designs_shared
     - designs/rules.mk
   marble_bsp: &marble_bsp
-    - marble_bsp/**/*.{v,sv,vh,json,mk,py,xdc}
-    - marble_bsp/**/Makefile
+    - platform/marble_zest/bsp/**/*.{v,sv,vh,json,mk,py,xdc}
+    - platform/marble_zest/bsp/**/Makefile
     - uspas_llrf/regdecl.py  # the register declarations bsp_regmap.py uses
   soc_common: &soc_common
-    - soc/common/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
-    - soc/common/**/Makefile
-  top_common: &top_common
-    - top/common/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
+    - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
+    - platform/marble_zest/soc/**/Makefile
+  # the whole Marble+Zest platform (its bsp/ and soc/ included)
+  platform: &platform
+    - platform/marble_zest/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
   # one design's firmware and bitstream sources (matrix variable TARGET)
   target_rtl: &target_rtl
     - designs/$TARGET/*.{v,sv,vh,svh,py}
     - designs/$TARGET/Makefile
     - designs/$TARGET/interlock/**/*.{v,vh,json,mk,py}
     - designs/$TARGET/interlock/Makefile
-    - soc/$TARGET/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
-    - soc/$TARGET/**/Makefile
-    - top/$TARGET/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json}
-    - top/$TARGET/**/Makefile
+    - designs/$TARGET/marble/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,tcl,cfg,csv,json,txt}
+    - designs/$TARGET/marble/**/Makefile
   # one design's shell, register map and testbench (matrix variable TARGET)
   target_tests: &target_tests
     - designs/$TARGET/**/*.{v,sv,vh,svh,py,json,mk}
@@ -122,8 +121,7 @@ default:
   soc_uspas: &soc_uspas
     - designs/uspas/*.{v,sv,vh,svh,py}
     - designs/uspas/Makefile
-    - soc/uspas/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
-    - soc/uspas/**/Makefile
+    - designs/uspas/marble/soc/**/*.{c,h,mk,py,toml}
 
 .rules:
   soc: &rules_soc
@@ -146,7 +144,7 @@ default:
     - changes: *designs_shared
     - changes: *marble_bsp
     - changes: *soc_common
-    - changes: *top_common
+    - changes: *platform
     - changes: *target_rtl
 
 flake8_check:
@@ -155,7 +153,7 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf rtl/tests examples marble_bsp/bsp_regmap.py
+   - flake8 uspas_llrf rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
 
 regmap_test:
   stage: test
@@ -260,7 +258,7 @@ marble_bsp_test:
     - changes: *marble_bsp
     - changes: *localbus
   script:
-    - cd marble_bsp
+    - cd platform/marble_zest/bsp
     - make
 
 llrf_shell_test:
@@ -288,7 +286,7 @@ top_lint:
   stage: test
   rules: *rules_rtl
   script:
-    - make -C top/${TARGET} lint
+    - make -C designs/${TARGET}/marble lint
   parallel:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa, pip-ii]
@@ -297,31 +295,31 @@ top_lint:
 # firmware (its SIMULATION build) and checks over LEEP, through a localhost
 # UDP bridge (no tap device): the config ROM, every block's registers, the
 # firmware's self-test and system_bist_pass, and no aliased registers
-# (top/common/topsim/topsim_test.py).
+# (platform/marble_zest/topsim/topsim_test.py).
 topsim_test:
   stage: test
   rules: *rules_rtl
   script:
-    - make -C top/${TARGET} topsim_test
+    - make -C designs/${TARGET}/marble topsim_test
   artifacts:
     when: always
     paths:
-      - top/${TARGET}/topsim_console.log
+      - designs/${TARGET}/marble/topsim_console.log
   parallel:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa, pip-ii]
 
 # the top-level Yosys CDC check (cdc_snitch over the topsim frame), against
-# top/common/topsim/topsim_cdc_waivers.txt
+# platform/marble_zest/topsim/topsim_cdc_waivers.txt
 topsim_cdc_test:
   stage: test
   rules: *rules_rtl
   script:
-    - make -C top/${TARGET} topsim_cdc_check
+    - make -C designs/${TARGET}/marble topsim_cdc_check
   artifacts:
     when: always
     paths:
-      - top/${TARGET}/topsim_cdc.txt
+      - designs/${TARGET}/marble/topsim_cdc.txt
   parallel:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa, pip-ii]
@@ -330,44 +328,44 @@ soc_system_test:
   stage: test
   rules: *rules_soc
   script:
-    - cd soc/common/sim
+    - cd platform/marble_zest/soc/sim
     - make
 
 soc_system_top_test:
   stage: test
   rules: *rules_soc
   script:
-    - cd soc/common/top_sim
+    - cd platform/marble_zest/soc/top_sim
     - make
 
 soc_synthesis:
   stage: synthesis
   rules: *rules_soc
   script:
-    - cd soc/common/synth
+    - cd platform/marble_zest/soc/synth
     - make
   artifacts:
     name: "$CI_JOB_NAME-$CI_COMMIT_REF_NAME"
     expire_in: 2 days
     paths:
-      - soc/common/synth/*.bit
-      - soc/common/synth/_xilinx/*.runs/impl_1/*.rpt
-      - soc/common/synth/_xilinx/*/cdc_report.rpt
+      - platform/marble_zest/soc/synth/*.bit
+      - platform/marble_zest/soc/synth/_xilinx/*.runs/impl_1/*.rpt
+      - platform/marble_zest/soc/synth/_xilinx/*/cdc_report.rpt
 
 llrf_synthesis:
   stage: synthesis
   rules: *rules_rtl
   script:
-    - make -C top/${TARGET}
-    - make -C top/${TARGET} cdc_check
+    - make -C designs/${TARGET}/marble
+    - make -C designs/${TARGET}/marble cdc_check
   artifacts:
     name: "$CI_JOB_NAME-$CI_COMMIT_REF_NAME"
     expire_in: 4 weeks
     paths:
-      - top/${TARGET}/*.bit
-      - top/${TARGET}/_xilinx/*.runs/impl_1/*.rpt
+      - designs/${TARGET}/marble/*.bit
+      - designs/${TARGET}/marble/_xilinx/*.runs/impl_1/*.rpt
       # project_rpt (marble_zest_top.tcl): cdc_report, imp_timing, imp_power, imp_datasheet
-      - top/${TARGET}/_xilinx/*.runs/*.rpt
+      - designs/${TARGET}/marble/_xilinx/*.runs/*.rpt
   parallel:
     matrix:
       - TARGET: [alsu, uspas, lemp, awa]

@@ -1,8 +1,9 @@
 """Download the bitstreams built by a CI pipeline.
 
 Fetches the artifacts of the pipeline's llrf_synthesis jobs (one per design)
-from GitLab and extracts top/<design>/*.bit into this checkout, where
-`make -C top/<design> system_config BITSTREAM=<file>` finds them.
+from GitLab and extracts designs/<design>/marble/*.bit (top/<design>/*.bit
+before plan step 14g) into this checkout, where
+`make -C designs/<design>/marble system_config BITSTREAM=<file>` finds them.
 
     python -m uspas_llrf.tools.ci_bitfiles PIPELINE [--designs lemp uspas] [--dest DIR]
 
@@ -69,11 +70,12 @@ def synthesis_jobs(jobs, designs=None):
 
 
 def extract_bits(data, design, dest):
-    """Write top/<design>/*.bit from an artifacts zip under dest; return the paths."""
+    """Write designs/<design>/marble/*.bit from an artifacts zip under dest
+    (top/<design>/*.bit in pipelines before plan step 14g); return the paths."""
     paths = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for name in z.namelist():
-            if re.fullmatch(rf'top/{re.escape(design)}/[^/]+\.bit', name):
+            if re.fullmatch(rf'(designs/{re.escape(design)}/marble|top/{re.escape(design)})/[^/]+\.bit', name):
                 out = Path(dest) / name
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_bytes(z.read(name))

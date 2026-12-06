@@ -1,7 +1,7 @@
 `default_nettype none
 
 // LEMP design I/O of designs/lemp/llrf_shell.sv (plan 14c), connected in
-// top/lemp/design_mid.vh: interlock_wrapper, the PMOD triggers, the SSSB and
+// designs/lemp/marble/design_mid.vh: interlock_wrapper, the PMOD triggers, the SSSB and
 // the EVR events.
 package design_pkg;
     import llrf_shell_pkg::DWLO;

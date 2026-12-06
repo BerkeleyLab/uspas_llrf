@@ -2,7 +2,7 @@
 
 // ALSU design I/O of the base shell (rtl/core/llrf_shell.sv, plan 14c): the
 // external permits from and to the FO board (PMOD2) and the ARC detectors
-// (PMOD1), connected in top/alsu/design_mid.vh.
+// (PMOD1), connected in designs/alsu/marble/design_mid.vh.
 package design_pkg;
     typedef llrf_shell_pkg::permit_in_t design_in_t;
     typedef llrf_shell_pkg::permit_out_t design_out_t;

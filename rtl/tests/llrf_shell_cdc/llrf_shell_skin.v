@@ -66,7 +66,7 @@ always @(posedge gt_rxclk) begin
 	gt_rxcharisk_good_r <= gt_rxcharisk;
 end
 
-// External Trigger (stands in for the SoC's synchronizer, soc/common/system.sv)
+// External Trigger (stands in for the design's pin synchronizer, design_mid.vh)
 (* magic_cdc *) reg [0:0] ext_trigger_r=0;
 always @(posedge dsp_clk) begin
     ext_trigger_r <= ext_trigger;

@@ -4,7 +4,7 @@
 // design_out ports, typed per design (plan 14c). A design with its own I/O has
 // its own design_pkg (designs/alsu/design_pkg.sv with the base shell,
 // designs/lemp/design_pkg.sv with its own shell); the top
-// (top/common/marble_zest_mid.vh) connects them, and the design's
+// (platform/marble_zest/marble_zest_mid.vh) connects them, and the design's
 // design_mid.vh drives design_in and uses design_out. This design has no
 // design I/O: one unused bit each (a packed struct cannot be empty).
 package design_pkg;

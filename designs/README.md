@@ -1,6 +1,6 @@
 # Accelerator Designs & LLRF Shell Variants
 
-This directory contains the accelerator facility designs: which `llrf_shell` each uses (`SHELL_SRC`), extensions of the register map (`design.py`), design-specific RTL (ALSU `phase_ramp.v`; LEMP `fiducial_int_gen.v`, `triggers.v`, `timing_core_local.v`, with their unit tests in `designs/lemp/tb/`), and the simulation testbenches. The top level and SoC firmware of each design are in `top/<design>/` and `soc/<design>/`.
+This directory contains the accelerator facility designs: which `llrf_shell` each uses (`SHELL_SRC`), extensions of the register map (`design.py`), design-specific RTL (ALSU `phase_ramp.v`, not yet in the build (plan step 7e), and `design_pkg.sv`; LEMP `llrf_shell.sv`, `design_pkg.sv`, `fiducial_int_gen.v`, `triggers.sv`, `timing_core_local.v`, `interlock/`, with their unit tests in `designs/lemp/tb/`), and the simulation testbenches. Each design's Marble+Zest build is in `designs/<design>/marble/` (`make -C designs/<design>/marble`), its SoC firmware in `designs/<design>/marble/soc/`; the shared board level is `platform/marble_zest/`.
 
 ---
 
@@ -17,7 +17,7 @@ This directory contains the accelerator facility designs: which `llrf_shell` eac
 
 2. **Design shells and the register map**:
    Each design has a top-level `llrf_shell`: the base shell by default (`SHELL_SRC` in `designs/rules.mk`), or its own, set by `SHELL_SRC` in its Makefile:
-   - **SV shell** (`rtl/core/llrf_shell.sv`, used by every design but LEMP, whose `designs/lemp/llrf_shell.sv` adds its features to the same blocks): assembles the shared blocks `rx_chain`, `diag`, `loops` (two `loop_ctrl`: feedback loops with amplitude and phase pulse modulation tables) and `tx_chain` (`rtl/core/`, `rtl/frontend/`, types in `rtl/core/llrf_shell_pkg.sv`; the localbus request types, which the BSP and the SoC share, in `rtl/localbus/localbus_pkg.sv`) with the design-owned permits, trigger selection, network analyzer and EVR timing. The register map, `uspas_llrf/regmap.py`, declares the rw registers, status words and readback windows; the build generates `_gen/llrf_shell_regs.sv` (registers, mirror, status banks and the readback mux), its package and the whole `llrf_shell.json`. The registers of a block instance (`Reg(..., inst='arc')`) reach the block as one config struct, `cfg_dsp.arc` of type `arc_cfg_t` from `llrf_shell_pkg.sv`; `monitor_inlk`, `arc_inlk` and `ntw_analyzer` take it as `input <inst>_cfg_t cfg`, and `loops` takes the per-loop registers `loopN_*` as `cfg_dsp.loop[N]` (`loop_cfg_t`). The build writes the shell's source list, `llrf_shell.f` (include directories, then the SV sources and the Verilog library), which the top merges with the other blocks' lists for Vivado, the top-level lint and topsim. The shell testbenches compile the same list; for the CDC check, which needs one plain-Verilog file for Yosys, `rtl/tests/llrf_shell_cdc` converts the list's SV sources with sv2v and concatenates them with the preprocessed Verilog library into `llrf_shell_expand.v`.
+   - **SV shell** (`rtl/core/llrf_shell.sv`, used by every design but LEMP, whose `designs/lemp/llrf_shell.sv` adds its features to the same blocks): assembles the shared blocks `rx_chain`, `diag`, `loops` (two `loop_ctrl`: feedback loops with amplitude and phase pulse modulation tables and a sinusoidal modulation, the former network analyzer) and `tx_chain` (`rtl/core/`, `rtl/frontend/`, types in `rtl/core/llrf_shell_pkg.sv`; the localbus request types, which the BSP and the SoC share, in `rtl/localbus/localbus_pkg.sv`) with the permits, trigger selection and EVR timing. Its ports are typed; a design's own I/O is `design_in`/`design_out`, typed by its `design_pkg.sv` (`rtl/core/design_pkg.sv` for designs without any; ALSU: its external permits and ARC detectors; LEMP: interlock, SSSB, PMOD triggers, EVR events). The register map, `uspas_llrf/regmap.py`, declares the rw registers, status words and readback windows; the build generates `_gen/llrf_shell_regs.sv` (registers, mirror, status banks and the readback mux), its package and the whole `llrf_shell.json`. The registers of a block instance (`Reg(..., inst='arc')`) reach the block as one config struct, `cfg_dsp.arc` of type `arc_cfg_t` from `llrf_shell_pkg.sv`; `monitor_inlk` and `arc_inlk` take it as `input <inst>_cfg_t cfg`, and `loops` takes the per-loop registers `loopN_*` as `cfg_dsp.loop[N]` (`loop_cfg_t`). The build writes the shell's source list, `llrf_shell.f` (include directories, then the SV sources and the Verilog library), which the top merges with the other blocks' lists for Vivado, the top-level lint and topsim. The shell testbenches compile the same list; for the CDC check, which needs one plain-Verilog file for Yosys, `rtl/tests/llrf_shell_cdc` converts the list's SV sources with sv2v and concatenates them with the preprocessed Verilog library into `llrf_shell_expand.v`.
    A design extends the base register map in `designs/<design>/design.py` (LEMP: 1k signal buffers, `iq_buf`, its own registers and status words; `status(rm)` and `rm.place_status()` add status words). `uspas_llrf/tests/test_regmap.py` checks the result against the step-1 baselines in `_baseline/`.
 
 3. **Unified Cocotb Verification**:
@@ -29,10 +29,9 @@ This directory contains the accelerator facility designs: which `llrf_shell` eac
 | `llrf_shell` Flavor | Base Location | Used By Designs | Key Features |
 | :--- | :--- | :--- | :--- |
 | **Baseline** | `rtl/core/llrf_shell.sv` | `uspas`, `alsu`, `awa`, `pip-ii` | Dual-loop PI feedback with amplitude and phase pulse modulation tables (`loopN_amp_mod`, `loopN_phs_mod`, 16k x 18-bit, `2^loopN_pulse_res_shift` clocks per entry), raw/IQ sample buffers packed at `2^SIG_BUF_AW` (2k; LEMP 1k, `designs/lemp/design.py`), standard pulse gating via `pulse_gen`, circular buffer, fast interlocks. |
-
 | **LEMP** | `designs/lemp/llrf_shell.sv` | `lemp` | The base blocks (ADC 6/7 as DC channels) plus the LEMP features: the EVR trigger of `timing_core_local` (accelerate/standby with mode delays, `wave_trig_sel` EVR), four PMOD triggers and the DAC permit latch on `wave_trig`, per-loop phase shift, SSSB (plan step 9c, D27–D29). See `designs/lemp/README.md`. |
 
-> **Roadmap**: the LEMP interlock (`interlock_wrapper`, step 9d) and LEMP top level and SoC (step 9e). An ALSU shell with `phase_ramp` is deferred (step 7e). See `doc/llrf_shell_unification_plan.md`.
+> **Roadmap**: the LEMP interlock on the common `monitor_inlk` (step 16, with the LEMP clock-domain-crossing fixes), `phase_ramp` for ALSU (step 7e, deferred), and the portable LLRF core (step 19). See `doc/llrf_shell_unification_plan.md`.
 
 ---
 
@@ -50,7 +49,7 @@ This directory contains the accelerator facility designs: which `llrf_shell` eac
 
 ## Chassis I/O
 
-The connections of miscellaneous signals to the Marble / Zest IO ports, fixed per design in `top/<design>/design_mid.vh`: the shell's external trigger (`ext_trigger`, from a pin through `reg_tech_cdc`, or 0) and trigger output (`trig_out`), and every PMOD pin a design uses. Pins a design does not assign stay undriven; the SoC has no PMOD pins.
+The connections of miscellaneous signals to the Marble / Zest IO ports, fixed per design in `designs/<design>/marble/design_mid.vh`: the shell's external trigger (`ext_trigger`, from a pin through `reg_tech_cdc`, or 0) and trigger output (`trig_out`), and every PMOD pin a design uses. Pins a design does not assign stay undriven; the SoC has no PMOD pins.
 
 | | **USPAS** | **ALSU** | **LEMP** | **AWA** | **pip-ii** |
 |----------------------:|:-----------------------------:|:---------------------------:|:-----------------------------:|:------------------------------:|:------------------:|
@@ -63,6 +62,6 @@ The connections of miscellaneous signals to the Marble / Zest IO ports, fixed pe
 | Zest SMA (J20) | | | | Up converter LO helper (LMK output) | |
 | Zest HDMI (J19) | | | Rear I/O board: LVDS triggers, permit relay, modulator status | | |
 
-Sources: `top/<design>/design_mid.vh`; the AWA J20 clock in `soc/awa/init_zest.c`. ALSU and LEMP have no external trigger pin (`ext_trigger` is 0); they trigger from the EVR. The EVR receiver on QSFP2 Ch.1 is in every design's top level; only ALSU and LEMP use it.
+Sources: `designs/<design>/marble/design_mid.vh`; the AWA J20 clock in `designs/awa/marble/soc/init_zest.c`. ALSU and LEMP have no external trigger pin (`ext_trigger` is 0); they trigger from the EVR. The EVR receiver on QSFP2 Ch.1 is in every design's top level; only ALSU and LEMP use it.
 
 `designs/lemp/README.md` has LEMP's full pin table.

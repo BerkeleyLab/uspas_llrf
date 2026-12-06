@@ -39,7 +39,7 @@ $(AUTOGEN_DIR)/scalar_%_regmap.json: %.v
 $(APP_NAME)_cdc_expand.v: $(APP_NAME).v
 	$(VERILOG) $(VFLAGS_DEP) -E -o $@ $(filter %.v, $^)
 
-# source list for the top level (top/lemp, top/common/top_rules.mk; Vivado,
+# source list for the top level (designs/lemp/marble, platform/marble_zest/top_rules.mk; Vivado,
 # lint and topsim read it): the include directories, then the scanned sources
 # (the .d file), absolute paths; the merged list keeps one copy of the
 # modules the shell shares
