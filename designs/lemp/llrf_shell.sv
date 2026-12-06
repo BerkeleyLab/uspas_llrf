@@ -42,12 +42,12 @@ module llrf_shell
     input wire [15:0]         gt_rxdata,
     input wire [1:0]          gt_rxcharisk,
 
-    // External trigger interface: dsp_clk domain (the SoC synchronizes the
-    // selected pin, soc/common/system.sv)
+    // External trigger interface: dsp_clk domain (the design synchronizes
+    // its trigger pin, designs/<d>/marble/design_mid.vh)
     input wire           ext_trigger,
 
     // Design I/O (design_pkg): interlock_wrapper, PMOD triggers, SSSB, EVR
-    // events, connected in top/lemp/design_mid.vh
+    // events, connected in designs/lemp/marble/design_mid.vh
     input wire design_pkg::design_in_t    design_in,
     output design_pkg::design_out_t       design_out
 );

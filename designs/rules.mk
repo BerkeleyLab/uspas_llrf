@@ -54,7 +54,7 @@ $(MODULE).json: $(GEN_DIR)/$(MODULE).json
 
 # source list: the include directory, then the SV sources and the Verilog
 # library, one absolute path per line (Verilator -f and iverilog -c read it).
-# The top level merges it (top/common/top_rules.mk), the shell testbenches
+# The top level merges it (platform/marble_zest/top_rules.mk), the shell testbenches
 # compile it (designs/<d>/tb/llrf_shell) and the CDC check converts it
 # (rtl/tests/llrf_shell_cdc)
 $(MODULE).f: $(SV_SRC) $(LIB_SRC)

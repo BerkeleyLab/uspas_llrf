@@ -1,10 +1,10 @@
 TOP := $(dir $(lastword $(MAKEFILE_LIST)))
 SUBMODULES_DIR     = $(TOP)submodules
 BEDROCK_DIR        = $(SUBMODULES_DIR)/bedrock
-SOC_DIR            = $(TOP)soc
-SOC_COMMON_DIR     = $(SOC_DIR)/common
-TOP_COMMON_DIR     = $(TOP)top/common
-BSP_DIR            = $(TOP)marble_bsp
+SOC_COMMON_DIR     = $(PLATFORM_DIR)/soc
+PLATFORM_DIR       = $(TOP)platform/marble_zest
+TOP_COMMON_DIR     = $(PLATFORM_DIR)
+BSP_DIR            = $(PLATFORM_DIR)/bsp
 RTL_DIR            = $(TOP)rtl
 LOCALBUS_DIR       = $(RTL_DIR)/localbus
 RTL_DSP_DIR        = $(RTL_DIR)/dsp

@@ -1,6 +1,6 @@
 """Register declarations and address allocation for a localbus block, shared
 by the register maps of llrf_shell (regmap.py) and marble_bsp
-(marble_bsp/bsp_regmap.py). Each map declares its rw registers (Reg), status
+(platform/marble_zest/bsp/bsp_regmap.py). Each map declares its rw registers (Reg), status
 words (Status), readback windows (Block) and aliases (Alias) with these
 classes, allocates the rw addresses with allocate(), and writes its own
 outputs; nothing here knows either block.

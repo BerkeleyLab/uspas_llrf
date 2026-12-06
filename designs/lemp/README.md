@@ -60,9 +60,9 @@ flowchart LR
 
 ---
 
-## Top Level and Pins (`top/lemp/`, plan step 9e)
+## Top Level and Pins (`designs/lemp/marble/`, plan step 9e)
 
-`make -C top/lemp` builds the LEMP bitstream on the shared `top/common/` base. The LEMP parts are in `top/lemp/`, as on the LEMP branch's `top/marble_zest` (2e25cd9):
+`make -C designs/lemp/marble` builds the LEMP bitstream on the shared `platform/marble_zest/` base. The LEMP parts are in `designs/lemp/marble/`, as on the LEMP branch's `top/marble_zest` (2e25cd9):
 - `design_mid.vh`: `interlock_wrapper` on localbus segment 2 (`designs/lemp/interlock/`) and the pin logic below;
 - `designs/lemp/design_pkg.sv`: the types of the LEMP shell's `design_in` and `design_out` ports (interlock latches, SSSB, DDS LO, PMOD triggers, EVR events), which `design_mid.vh` drives and uses;
 - `design.xdc`: the PMOD pulls.
@@ -153,6 +153,7 @@ flowchart LR
     'TX_NUM_DDS': 11,               # TX DDS Numerator
     'TX_DEN_DDS': 28,               # TX DDS Denominator (IF/Fs = 11/28)
     'TX_SECOND_NYQUIST': False,     # 1st Nyquist zone
+    'TX_AFE_SPECTRAL_FLIP': True,     # analog TX mixer spectral flip (XORed with the DUC's)
     'CIC_BASE_PERIOD': 28,          # CIC base decimation period
     'CIC_SHIFT_BASE': 7,
     'INLK_SHIFT_BASE': 11,

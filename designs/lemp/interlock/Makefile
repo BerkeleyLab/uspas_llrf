@@ -1,6 +1,6 @@
 # LEMP interlock (plan step 9d): interlock_wrapper, moved as-is from the LEMP
 # branch (D23). It stays newad, on localbus segment 2; its JSON is merged into
-# the config ROM by top/lemp (step 9e).
+# the config ROM by designs/lemp/marble (step 9e).
 include ../../../dir_list.mk
 include $(BUILD_DIR)/newad_top_rules.mk
 include $(CORDIC_DIR)/rules.mk

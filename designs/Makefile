@@ -1,5 +1,5 @@
 TARGETS := all clean
-SUBDIRS := uspas alsu lemp awa
+SUBDIRS := uspas alsu lemp awa pip-ii
 
 $(TARGETS): $(SUBDIRS)
 $(SUBDIRS):

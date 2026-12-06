@@ -25,7 +25,7 @@ The core tasks of any LLRF controls are:
   * Trigger and interlocks
 
 These tasks are abstracted in the following diagram, which highlights the core elements of each building blocks.
-The same concept and architecture applies to other platforms such as the [RFSoC based LLRF System design at ALS][https://arxiv.org/abs/2510.13192].
+The same concept and architecture applies to other platforms such as the [RFSoC based LLRF System design at ALS](https://arxiv.org/abs/2510.13192).
 
 ![dsp architecture](./fig/dsp_arch.drawio.svg)
 
@@ -34,9 +34,10 @@ The same concept and architecture applies to other platforms such as the [RFSoC 
 As part of the full-stack open source firmware development in Berkeley Lab, we leverage a collection of open source tools including:
 
 * [Icarus Verilog](https://github.com/steveicarus/iverilog): tested version v12.0.
-* [Verilator](https://github.com/verilator/verilator): tested version 5.038.
+* [Verilator](https://github.com/verilator/verilator): tested version 5.052.
 * [cocotb](https://github.com/cocotb/cocotb): tested version 2.0.1.
-* [yosys](https://github.com/YosysHQ/yosys)
+* [yosys](https://github.com/YosysHQ/yosys), with Bedrock's `cdc_snitch` for the clock domain crossing checks.
+* [sv2v](https://github.com/zachjs/sv2v): tested version 0.0.12, which converts the SystemVerilog sources for Yosys.
 
 and Jupyter notebooks for demonstration and documentation.
 
@@ -50,8 +51,10 @@ and Jupyter notebooks for demonstration and documentation.
 
 * All tools are native to Debian [Trixie](https://www.debian.org/releases/trixie/), where we used it in the `gitlab` Continuous Integration, as defined [.gitlab-ci.yml](../.gitlab-ci.yml), including steps of:
   * Coding style sanity checking using `flake8`;
-  * `cocotb` LLRF DSP behavioral verification;
-  * Clock domain crossing validation;
+  * Verilator lint of each design's shell and of the board top level;
+  * `cocotb` LLRF DSP behavioral verification: the unit tests in [rtl/tests](../rtl/tests), the teaching examples in [examples](../examples) and each design's shell testbench;
+  * A Verilator simulation of the whole top level (`topsim`) that boots the firmware and checks it over LEEP;
+  * Clock domain crossing validation: Yosys on the shell, the LEMP interlock and the whole top level, and Vivado's `report_cdc` against a baseline per design;
   * Bit-stream synthesize for all supported variants of applications;
   * Hardware in-the-loop testing;
 
@@ -65,41 +68,42 @@ The following of pre-defined LLRF applications are supported, and their frequenc
 * `ALSU`: For LBNL ALS-U AR LLRF system.
 * `LEMP`: SLAC Linac Electronics Modernization Project
 * `AWA`: Argonne AWA facility
+* `pip-ii`: Fermilab PIP-II (uses the `AWA` frequency set)
 
 Detailed description of settings:
 
 * LLRF DSP:
   All configurations are contained in [uspas_llrf/settings.json](../uspas_llrf/settings.json).
 * Board Support:
-  For each application, customized hardware settings and LLRF configurations can be found in `soc/<design>/` (for example [soc/uspas](../soc/uspas)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
+  For each application, customized hardware settings and LLRF configurations can be found in `designs/<design>/marble/soc/` (for example [designs/uspas/marble/soc](../designs/uspas/marble/soc)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
 
 ## System-On-Chip architecture
 
 A RISC-V soft core [PicoRV32](https://github.com/YosysHQ/picorv32) is used for peripheral control, booting and diagnostics.
 We leverage the cross-compiler tool and common modules described in Berkeley Lab's [Bedrock](https://github.com/BerkeleyLab/Bedrock/tree/master/soc/picorv32) repository.
 
-The design can be found in [soc/common](../soc/common), where:
+The design can be found in [platform/marble_zest/soc](../platform/marble_zest/soc), where:
 
 * Open source RTL simulation:
-  See [soc/common/sim](../soc/common/sim), for the booting process, using purely icarus verilog.
+  See [platform/marble_zest/soc/sim](../platform/marble_zest/soc/sim), for the booting process, using purely icarus verilog.
 * Full RTL simulation:
-  See [soc/common/top_sim](../soc/common/top_sim). This simulation process requires Xilinx vivado command tools like `xvlog` and `xelab`, for building and execution respectively.
+  See [platform/marble_zest/soc/top_sim](../platform/marble_zest/soc/top_sim). This simulation process requires Xilinx vivado command tools like `xvlog` and `xelab`, for building and execution respectively.
   This allows the use of UNISIM models provided by vivado's installation package, for a complete behavioral verification of Xilinx primitives including XADC, ISERDES, etc, which is needed for the development of board support package with LVDS digitizer interface.
-* Hardware test: See [soc/common/synth](../soc/common/synth), where two functions are implemented:
+* Hardware test: See [platform/marble_zest/soc/synth](../platform/marble_zest/soc/synth), where two functions are implemented:
   * Synthesis: A minimal structured bitstream file containing only the soft core and essential peripherals.
   * Boot-loading: The CPU program memory in the deployed production bitstream can be updated using a boot-loading process thanks to a built-in bootloader.
     This is a well known technique in embedded system designs, and provides flexible and quick iterations for development / troubleshooting.
-    Details and examples can be found in [soc/common/synth/README.md](../soc/common/synth/README.md).
+    Details and examples can be found in [platform/marble_zest/soc/synth/README.md](../platform/marble_zest/soc/synth/README.md).
 
 ## Top level synthesize
 
-We use LBNL Bedrock's Makefile based building system to find dependencies and synthesize the bitstream file in `top/<design>/` (for example [top/uspas](../top/uspas)), with shared rules and sources in [top/common](../top/common). The top level RTL `marble_zest_top.sv` assembles the soft core, board support package and LLRF DSP together.
+We use LBNL Bedrock's Makefile based building system to find dependencies and synthesize the bitstream file in `designs/<design>/marble/` (for example [designs/uspas/marble](../designs/uspas/marble)), with shared rules and sources in [platform/marble_zest](../platform/marble_zest). The top level RTL `marble_zest_top.sv` assembles the soft core, board support package and LLRF DSP together; each design's `design_mid.vh` adds its own IP and its chassis I/O (trigger pins, PMODs; see [designs/README.md](../designs/README.md#chassis-io)).
 
 ## Board Support Package (BSP)
 
 ### FPGA carrier ([Marble](https://github.com/BerkeleyLab/marble))
 
-See [marble_bsp/marble_bsp.sv](../marble_bsp/marble_bsp.sv), which features:
+See [platform/marble_zest/bsp/marble_bsp.sv](../platform/marble_zest/bsp/marble_bsp.sv), which features:
 
 * LBNL local bus control interface;
 * LBNL Gigabit Ethernet UDP engine ([Packet Badger](https://github.com/BerkeleyLab/Bedrock/tree/master/badger));
@@ -127,7 +131,7 @@ $$
 
 ### Numerical Models for simulation
 
-  A collection of LLRF DSP numerical models can be found in [uspas_llrf/model/llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py), which is shared among all simulations.
+  A collection of LLRF DSP numerical models can be found in [uspas_llrf/model](../uspas_llrf/model), shared among all simulations: the building blocks (DDS, DDC, DUC, CORDIC, PI controller, CIC filters, the waveform recorder) in [dsp.py](../uspas_llrf/model/dsp.py), one IF channel through the loop (`LLRFLoop`) in [llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py), the shell (`LLRFShell`) in [llrf_shell.py](../uspas_llrf/model/llrf_shell.py), the pulse generator and modulation tables in [pulse_modulator.py](../uspas_llrf/model/pulse_modulator.py).
 
   The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf/settings.json](../uspas_llrf/settings.json) (`cav_config`).
   The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](lti.ipynb).
@@ -299,7 +303,7 @@ A pair of CORDIC are used to convert the complex signal to between rectangular a
 
 * Simulation
 
-  See [examples/llrf_loop](../examples/llrf_loop).
+  See [examples/llrf_loop](../examples/llrf_loop), and the bit-accurate test of the PI controller against its model (`PIController`) in [rtl/tests/pi_scalar](../rtl/tests/pi_scalar).
 
   [`cocotb`](https://docs.cocotb.org/en/stable/index.html) tests will go through all test cases for various frequency settings, each has a test of RX, open loop and close loop responses. The results are integrated as part of the gitlab Continuous Integration, where the configuration can be found at [.gitlab-ci.yml](../.gitlab-ci.yml).
 
@@ -348,7 +352,7 @@ A chirp generated in RTL (a second phase accumulator ramping the dds's phase ste
 
 Three functions are integrated in the [rtl/core/cic_waves.sv](../rtl/core/cic_waves.sv):
 
-* Dynamic waveform with a run-time configurable CIC filter and channel selector. The decimation factor is the production of `cic_base_period` and `wave_samp_per` registers. The CIC filter response and calibration factors are calculated at the `CICWaveRecorder` class in `llrf_dsp.py`.
+* Dynamic waveform with a run-time configurable CIC filter and channel selector. The decimation factor is the production of `cic_base_period` and `wave_samp_per` registers. The CIC filter response and calibration factors are calculated at the `CICWaveRecorder` class in `dsp.py`.
 * A circular buffer that captures the CIC waveform, associated with diagnostic data including minimum and maximum value of each channel, 64 bit timestamp and fault status. Trigger logic, pre and post trigger buffer, fault freezing features are included.
 * Sharing the same integrator, a fixed decimation filtered datastream of all channels are generated for the use of fast interlock purpose.
 
@@ -415,10 +419,12 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
   * Wide bandwidth IQ waveform acquisition for each DAC and ADC base-band signal with sample-to-sample resolution;
   * Fast interlock protection logic and RF permit latching;
   * Trigger logic;
+  * Pulse modulation by the amplitude and phase tables and the sinusoid, against the model (`PulseModulator`);
+  * The snapshot of each loop's sinusoid phase per captured buffer, and the buffer delay;
 
 * Calibration
 
-  The numerical DSP transfer function of each building element in `llrf_shell.v` are modeled in [uspas_llrf/model/llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py).
+  The numerical DSP transfer function of each building element in `llrf_shell.sv` are modeled in [uspas_llrf/model](../uspas_llrf/model) (`LLRFShell` in [llrf_shell.py](../uspas_llrf/model/llrf_shell.py)).
 
   The DSP models are used in both `cocotb` simulaiton, and the Python driver in [uspas_llrf/app](../uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
 

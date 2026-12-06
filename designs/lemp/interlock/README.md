@@ -29,11 +29,11 @@
     6 - using newad context define the register page for the interlocks block
 ## On main (plan step 9d)
 
-Moved from the LEMP branch (2e25cd9) as-is (plan D23): newad, localbus segment 2, register map unchanged (`interlock_wrapper.json` is byte-identical). The top level (`top/lemp/`, step 9e) instantiates `interlock_wrapper` and merges its JSON into the config ROM.
+Moved from the LEMP branch (2e25cd9) as-is (plan D23): newad, localbus segment 2, register map unchanged (`interlock_wrapper.json` is byte-identical). The top level (`designs/lemp/marble/`, step 9e) instantiates `interlock_wrapper` and merges its JSON into the config ROM.
 
 - `make`: builds and runs `interlock_wrapper_tb` (self-checking, "Validation: PASS"). CI job `lemp_interlock_test`.
 - `make interlock_wrapper_cdc.txt`: CDC check of `interlock_wrapper_skin.v` with all modules, from `interlock_wrapper_cdc_expand.v`. CI job `lemp_interlock_cdc_test`.
-- `make interlock_wrapper.f interlock_wrapper.json`: for the top level (`top/lemp`). The source list names every module the wrapper uses; the top's merged list keeps one copy of those the shell shares.
+- `make interlock_wrapper.f interlock_wrapper.json`: for the top level (`designs/lemp/marble`). The source list names every module the wrapper uses; the top's merged list keeps one copy of those the shell shares.
 - `interlock_mon_tb.v` is a waveform-only TB that does not compile against the current `interlock_mon` (as on the LEMP branch); it is not built.
 
 Changes from the LEMP branch:

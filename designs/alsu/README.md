@@ -8,6 +8,7 @@ This directory contains the DSP configuration and static register mapping for th
 - **`llrf_shell` Flavor**: **Baseline** (`rtl/core/llrf_shell.sv`, the default `SHELL_SRC`)
 - **Register map**: the base map in `uspas_llrf/regmap.py`
 - **Testbench**: Uses unified cocotb runner `tb/llrf_shell/` based on `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell`.
+- **Board build**: `marble/` (`make -C designs/alsu/marble`), firmware in `marble/soc/`; chassis I/O in `marble/design_mid.vh`: the external permits (FO board, PMOD2) and the ARC detectors (PMOD1) as its design I/O (`design_pkg.sv`), the Modbus UART on Zest PMOD1; no external trigger pin.
 
 ---
 
@@ -80,6 +81,7 @@ flowchart LR
     'TX_NUM_DDS': 2,                # TX DDS Numerator
     'TX_DEN_DDS': 11,               # TX DDS Denominator (IF/Fs = 2/11)
     'TX_SECOND_NYQUIST': False,     # 1st Nyquist zone
+    'TX_AFE_SPECTRAL_FLIP': False,    # analog TX mixer spectral flip (XORed with the DUC's)
     'CIC_BASE_PERIOD': 22,          # CIC base decimation period
     'CIC_SHIFT_BASE': 7,
     'INLK_SHIFT_BASE': 11,

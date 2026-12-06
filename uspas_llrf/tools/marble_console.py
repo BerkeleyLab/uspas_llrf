@@ -6,7 +6,7 @@ so it fails when the firmware hangs after boot (which ping, gitid and
 system_bist_pass, all set during boot, do not catch).
 
 The UART's RTS line resets the SoC when released (UART_CTS edge in
-top/common/marble_zest_mid.vh); opening the port asserts it, and hang-up on
+platform/marble_zest/marble_zest_mid.vh); opening the port asserts it, and hang-up on
 close is turned off so closing the port does not release it.
 
 The main loop handles a received character only between its 1 Hz status
