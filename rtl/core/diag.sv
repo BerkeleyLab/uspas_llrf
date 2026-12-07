@@ -5,7 +5,7 @@
 // (monitor_inlk), the ARC interlock (arc_inlk), and their readback words
 // and lb_clk status.
 module diag
-    import llrf_shell_pkg::*;
+    import llrf_core_pkg::*;
 #(
     parameter integer F_DSP_HZ = 125_000_000,  // sets the arc_inlk 0.5 s pulse
     parameter integer CBUF_DW = 24,
@@ -109,7 +109,7 @@ pulse_gen #(.AW(32)) sig_buf_trig_gen (
     .pulse_dval (sig_buf_dval),
     .pulse_last (sig_buf_last),
     .pulse_idx  (),
-    .pulse_clk  ()
+    .pulse_cycle ()
 );
 
 genvar ch;
@@ -185,7 +185,7 @@ pulse_gen #(.AW(32)) cbuf_trig_gen (
     .pulse_dval (cbuf_trig),
     .pulse_last (),
     .pulse_idx  (),
-    .pulse_clk  ()
+    .pulse_cycle ()
 );
 
 wire [CBUF_DW-1:0] cbuf_out;

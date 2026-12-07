@@ -171,10 +171,18 @@ def test_readback_windows(design):
         assert covered == hi - lo, f"{name}: [{lo:#x}, {hi:#x}) not fully decoded"
 
 
-# --- block config structs: <inst>_cfg_t in llrf_shell_pkg.sv ---------------
+# --- block config structs: <inst>_cfg_t in llrf_core_pkg.sv, llrf_shell_pkg.sv
 
-PKG = TOP / 'rtl' / 'core' / 'llrf_shell_pkg.sv'
-CFG_STRUCT = re.compile(r"typedef struct packed \{(.*?)\}\s*(\w+)_cfg_t;", re.S)
+CORE_PKG = TOP / 'rtl' / 'core' / 'llrf_core_pkg.sv'
+SHELL_PKG = TOP / 'rtl' / 'core' / 'llrf_shell_pkg.sv'
+
+
+def pkg_text():
+    """Both packages, the core's first (the shell's uses its parameters)."""
+    return CORE_PKG.read_text() + SHELL_PKG.read_text()
+
+
+CFG_STRUCT = re.compile(r"typedef struct packed \{([^{}]*)\}\s*(\w+)_cfg_t;")
 CFG_MEMBER = re.compile(r"^\s*logic\s+(signed\s+)?(?:\[([\w+\- ]+):(\d+)\])?\s*(\w+);[ \t]*(//\s*strobe)?", re.M)
 
 
@@ -212,13 +220,13 @@ def test_cfg_structs(design):
     signedness and kind (`// strobe` members are strobe registers). The monitor_inlk tables
     have INLK_AW address bits."""
     regs = regmap.load_design(regmap.design_file(design))
-    text = PKG.read_text()
+    text = pkg_text()
     structs = cfg_structs(text)
     errors = []
     for inst, elements in regmap.inst_cfgs(regs).items():
         members = structs.get(inst)
         if members is None:
-            errors.append(f"instance {inst}: no {inst}_cfg_t in {PKG.name}")
+            errors.append(f"instance {inst}: no {inst}_cfg_t in {CORE_PKG.name} or {SHELL_PKG.name}")
             continue
         for rs in elements:
             got = {r.port: (r.width, r.signed, r.kind == 'strobe') for r in rs}
@@ -248,7 +256,8 @@ def test_inst_array(tmp_path):
         pytest.skip("sv2v not found")
     typedef = "    typedef struct packed { logic [31:0] width; logic [31:0] delay; } trg_cfg_t;\n"
     files = {'localbus_pkg.sv': (TOP / 'rtl' / 'localbus' / 'localbus_pkg.sv').read_text(),
-             'llrf_shell_pkg.sv': PKG.read_text().replace("endpackage", typedef + "endpackage"),
+             'llrf_core_pkg.sv': CORE_PKG.read_text(),
+             'llrf_shell_pkg.sv': SHELL_PKG.read_text().replace("endpackage", typedef + "endpackage"),
              'llrf_shell_regmap_pkg.sv': pkg, 'llrf_shell_regs.sv': regs}
     for name, text in files.items():
         (tmp_path / name).write_text(text)
@@ -257,9 +266,9 @@ def test_inst_array(tmp_path):
 
 
 def test_wave_trig_encoding():
-    """WaveTrigSel (Python) and the WAVE_TRIG_* constants of llrf_shell_pkg.sv
+    """WaveTrigSel (Python) and the WAVE_TRIG_* constants of llrf_core_pkg.sv
     are the same encoding (plan L4)."""
     names = {'INT': 'Internal', 'EXT': 'External', 'SOFT': 'Software', 'EVR': 'EVR',
              'ALWAYS': 'Always', 'MIXED': 'Mixed'}
-    rtl = {names[m[1]]: int(m[2]) for m in re.finditer(r"WAVE_TRIG_(\w+)\s*=\s*3'd(\d+)", PKG.read_text())}
+    rtl = {names[m[1]]: int(m[2]) for m in re.finditer(r"WAVE_TRIG_(\w+)\s*=\s*3'd(\d+)", CORE_PKG.read_text())}
     assert rtl == {e.name: e.value for e in regmap.WaveTrigSel}

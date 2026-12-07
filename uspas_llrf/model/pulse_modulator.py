@@ -16,7 +16,7 @@ def wrap_signed(value, width):
 
 class PulseGen:
     """pulse_gen.v: pulse_dval for count in [start, start+high_len),
-    pulse_idx = (count - start) >> res and pulse_clk = count - start
+    pulse_idx = (count - start) >> res and pulse_cycle = count - start
     registered with pulse_dval. The pulse ends once the count reaches
     start + high_len, at once if a shorter setting puts that behind it.
     A trigger is taken only RETRIGGER_IDLE clocks after a pulse ends: with
@@ -33,7 +33,7 @@ class PulseGen:
         self.counting = 0
         self.dval = 0
         self.idx = 0
-        self.clk = 0
+        self.cycle = 0
 
     @property
     def last(self):
@@ -55,8 +55,8 @@ class PulseGen:
         else:
             pc = 0
         self.dval = int(in_pulse)
-        self.clk = ((self.pc - start) & self.mask) if in_pulse else 0
-        self.idx = self.clk >> res
+        self.cycle = ((self.pc - start) & self.mask) if in_pulse else 0
+        self.idx = self.cycle >> res
         self.end_val = (start + high_len) & self.mask1
         self.pc = pc
         self.counting = counting

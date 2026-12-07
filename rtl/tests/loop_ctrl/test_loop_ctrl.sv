@@ -1,10 +1,10 @@
 // loop_ctrl with its loop_cfg_t as flat ports, named as before the struct
 // (step 9b), so test_loop_ctrl.py drives each register by name
 module test_loop_ctrl #(
-    parameter int PULSE_AW = llrf_shell_pkg::PULSE_AW,
-    parameter int MOD_AW = llrf_shell_pkg::MOD_AW,
-    localparam int DWBB = llrf_shell_pkg::DWBB,
-    localparam int RW = llrf_shell_pkg::PULSE_RW
+    parameter int PULSE_AW = llrf_core_pkg::PULSE_AW,
+    parameter int MOD_AW = llrf_core_pkg::MOD_AW,
+    localparam int DWBB = llrf_core_pkg::DWBB,
+    localparam int RW = llrf_core_pkg::PULSE_RW
 ) (
     input dsp_clk,
     input dsp_reset,
@@ -49,7 +49,7 @@ module test_loop_ctrl #(
     output pulse_dval,
     output pulse_last,
     output [PULSE_AW-1:0] pulse_idx,
-    output [PULSE_AW-1:0] pulse_clk,
+    output [PULSE_AW-1:0] pulse_cycle,
     output signed [DWBB-1:0] amp_setpoint_mod,
     output signed [DWBB-1:0] phs_setpoint_mod,
     input lb_clk,
@@ -60,7 +60,7 @@ module test_loop_ctrl #(
     output [DWBB-1:0] lb_rdata_amp_mod,
     output [DWBB-1:0] lb_rdata_phs_mod
 );
-llrf_shell_pkg::loop_cfg_t cfg;
+llrf_core_pkg::loop_cfg_t cfg;
 assign cfg = '{adc_chan: 3'd0, amp_setpoint: amp_setpoint, max_amp_setpoint: max_amp_setpoint,
                phs_setpoint: phs_setpoint, Kp_amp: Kp_amp, Kp_phs: Kp_phs, Ki_amp: Ki_amp, Ki_phs: Ki_phs,
                amp_enable: amp_loop_enable, phs_enable: phs_loop_enable,
@@ -77,7 +77,7 @@ loop_ctrl #(.EW(15)) dut (
     .rx_phase_offset(rx_phase_offset), .tx_phase_offset(tx_phase_offset),
     .field_i(field_i), .field_q(field_q), .drive_i(drive_i), .drive_q(drive_q), .drive_on(drive_on),
     .amp_measured(amp_measured), .phs_measured(phs_measured), .err_amp(err_amp), .err_phs(err_phs),
-    .pulse_dval(pulse_dval), .pulse_last(pulse_last), .pulse_idx(pulse_idx), .pulse_clk(pulse_clk),
+    .pulse_dval(pulse_dval), .pulse_last(pulse_last), .pulse_idx(pulse_idx), .pulse_cycle(pulse_cycle),
     .amp_setpoint_mod(amp_setpoint_mod), .phs_setpoint_mod(phs_setpoint_mod),
     .lb_clk(lb_clk), .lb_addr(lb_addr), .lb_wdata(lb_wdata),
     .lb_write_amp_mod(lb_write_amp_mod), .lb_write_phs_mod(lb_write_phs_mod),

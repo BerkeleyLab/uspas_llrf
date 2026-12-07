@@ -1,5 +1,6 @@
 // rx_chain with LEMP's DC channels (ADC 6 and 7), arrays flattened for cocotb
 module test_rx_chain
+    import llrf_core_pkg::*;
     import llrf_shell_pkg::*;
 (
     input                    dsp_clk,

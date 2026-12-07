@@ -5,6 +5,7 @@
 // bypass the DDC on the monitor path: I = ADC sample << (DWBB-DW), Q = 0
 // (plan L1); the loop path (sig_i, sig_q) is always the DDC.
 module rx_chain
+    import llrf_core_pkg::*;
     import llrf_shell_pkg::*;
 #(
     parameter logic [N_ADC-1:0] DC_CH_MASK = '0

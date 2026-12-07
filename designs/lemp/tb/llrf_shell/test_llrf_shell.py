@@ -31,7 +31,12 @@ class TB_llrf_shell(TB_base):
         await self.lb.write_reg('wave_trig_sel', int(self.llrf.init_regs.wave_trig_sel))
 
     def sig(self, name):
-        return getattr(self.dut.llrf_shell, name)
+        """A signal of the LEMP shell, or of its core (llrf_core)."""
+        shell = self.dut.llrf_shell
+        try:
+            return getattr(shell, name)
+        except AttributeError:
+            return getattr(shell.core, name)
 
     async def soft_trigger(self, n_after=0):
         await self.lb.write_reg('soft_trigger', 1)
@@ -158,7 +163,7 @@ async def test_dac_permit(dut):
 @cocotb.parametrize(loop=[0, 1])
 async def test_phs_shift(dut, loop):
     """loopN_phs_shift is added to the phase setpoint while the pulse is on
-    and pulse_clk (dsp clocks into the pulse, any pulse_res_shift) >=
+    and pulse_cycle (dsp clocks into the pulse, any pulse_res_shift) >=
     loopN_phs_shift_delay (plan L5: a delay past the pulse end shifts nothing). Checked on every dsp clock
     at loop_ctrl's phs_offset, against the other loop's different values."""
     tb = TB_llrf_shell(dut, f_config='LEMP', regmap_json_path='../../llrf_shell.json')
@@ -181,12 +186,12 @@ async def test_phs_shift(dut, loop):
         for _ in range(5 + high_len + 40):
             await RisingEdge(dut.dsp_clk)
             await ReadOnly()
-            dval, pclk = int(lc.pulse_dval.value), int(lc.pulse_clk.value)
-            exp = shift if dval and pclk >= delay else 0
+            dval, pcyc = int(lc.pulse_dval.value), int(lc.pulse_cycle.value)
+            exp = shift if dval and pcyc >= delay else 0
             got = lc.phs_offset.value.to_signed()
             shifted += got != 0
             if got != exp and len(errors) < 5:
-                errors.append(f"dval {dval} pulse_clk {pclk}: phs_offset {got}, expected {exp}")
+                errors.append(f"dval {dval} pulse_cycle {pcyc}: phs_offset {got}, expected {exp}")
         assert not errors, f"res {res} delay {delay}: " + "; ".join(errors)
         n_exp = max(0, high_len - delay)  # clock resolution at any res_shift
         assert shifted == n_exp, f"res {res} delay {delay}: shifted {shifted} clocks, expected {n_exp}"

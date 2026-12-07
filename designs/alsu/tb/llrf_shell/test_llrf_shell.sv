@@ -53,7 +53,7 @@ module test_llrf_shell #(
 
 
     // the shell's typed ports, from this wrapper's flat ones (cocotb drives these)
-    llrf_shell_pkg::lb_req_t lb_req;
+    llrf_core_pkg::lb_req_t lb_req;
     assign lb_req = '{write: lb_write, read: lb_read, rvalid: lb_rvalid, prefill: 1'b0,
                       addr: lb_addr, wdata: lb_wdata};
     llrf_shell_pkg::dac_t [1:0] dac_out;
