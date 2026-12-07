@@ -6,13 +6,14 @@ addresses come from the allocator (D24)."""
 SIG_BUF_AW = 10
 N_TRIG = 4  # PMOD triggers
 
-# base registers the LEMP shell has no use for: timing_core_local has no
-# event code or OC decoder (plan 9c, B3)
-DROPPED = ['evcode', 'evr_oc_delay']
+# platform blocks (regmap.PLATFORM_BLOCKS): timing_core_local is an event
+# receiver without timing_core's event code, OC decoder, heartbeat and PPS
+# (plan 9c, B3)
+PLATFORM = ['rx_chain', 'tx_chain', 'evr']
 
 
 def design(rm):
-    regs = [r for r in rm.base_regs() if r.name not in DROPPED]
+    regs = rm.base_regs()
     regs += [
         # phase step added to loop n's phase setpoint from pulse_start +
         # loopN_phs_shift_delay to the pulse end (dsp clocks)
@@ -35,8 +36,7 @@ def design(rm):
 
 
 def status(rm):
-    drop = {'evr_hb_valid', 'evr_pps_valid', 'evr_oc_valid', 'evr_oc_frequency'}
-    st = [s for s in rm.base_status() if s.name not in drop]
+    st = rm.base_status()
     for s in st:
         if s.name == 'evr_evcnt':
             s.width = 16  # timing_core_local
@@ -61,7 +61,7 @@ def aliases(rm, m):
 # Intended differences from the LEMP-branch map (_baseline/llrf_shell.json,
 # 2e25cd9), on top of regmap.RENAMES/ADDITIONS/REMOVALS/WIDTH_CHANGES; checked
 # by test_regmap_compat (plan step 9c)
-COMPAT_REMOVALS = [*DROPPED, 'trig_rsts_p', 'evr_sync_status',  # B3, L3, B2
+COMPAT_REMOVALS = ['evcode', 'evr_oc_delay', 'trig_rsts_p', 'evr_sync_status',  # B3, L3, B2
                    'fiducial_sel']  # one master trigger: wave_trig_sel EVR (LEMP review)
 COMPAT_ADDITIONS = ['fault_amp']  # main since the LEMP branch split
 COMPAT_CHANGES = {  # name: (data_width, sign)

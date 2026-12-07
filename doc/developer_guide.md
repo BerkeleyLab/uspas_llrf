@@ -54,6 +54,8 @@ make -C examples/llrf_loop
 # warning fails, width warnings included. The Verilog library is waived in
 # rtl/core/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
 make -C designs/uspas lint
+# llrf_core alone with a core-only register map (rtl/tests/llrf_core_lint/design.py)
+make -C rtl/tests/llrf_core_lint
 
 # A design's shell: its source list (llrf_shell.f) and register map (llrf_shell.json),
 # generated from uspas_llrf/regmap.py and the design's design.py
@@ -219,7 +221,7 @@ uspas_llrf/
    - The top-level entry key for synthesis and build configuration is `DESIGN` (`uspas`, `alsu`, `lemp`, `awa`, `pip-ii`).
    - `DESIGN` automatically maps to `FSET` (`USPAS`, `ALSU`, `LEMP`, `AWA`) in `settings.mk` and `uspas_llrf/settings.json`.
 5. **LLRF Shell**:
-   - Every design but LEMP uses the base SystemVerilog shell `rtl/core/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `rtl/core/` and `rtl/frontend/` (`rx_chain`, `diag`, `loops` with the amplitude and phase modulation tables and the sinusoid, `tx_chain`) and the register file generated from `uspas_llrf/regmap.py` (a design's `design.py` may extend it; LEMP sets 1k signal buffers).
+   - Every design but LEMP uses the base SystemVerilog shell `rtl/core/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `rtl/core/` and `rtl/frontend/` (`rx_chain`, `diag`, `loops` with the amplitude and phase modulation tables and the sinusoid, `tx_chain`) and the register file generated from `uspas_llrf/regmap.py` (a design's `design.py` may extend it, and selects the platform blocks its shell has, `PLATFORM`, and the raw ADC buffers, `RAW_ADC_BUF`; LEMP sets 1k signal buffers and has no `timing_core`). The build also generates the core's configuration package, `_gen/llrf_core_cfg_pkg.sv` (channel counts, raw ADC buffers), which `llrf_core_pkg.sv` imports; the unit tests generate it from the base map (`rtl/tests/core_cfg.mk`).
    - The shell's ports are typed (`localbus_pkg`, `llrf_core_pkg`, `llrf_shell_pkg`); a design's own I/O goes through `design_in`/`design_out`, typed by its `design_pkg` (ALSU: the external permits and ARC detectors; LEMP: interlock, SSSB, PMOD triggers, EVR events).
    - A design's chassis I/O (the external trigger pin, PMOD outputs) is in `designs/<design>/marble/design_mid.vh`; see `designs/README.md`, Chassis I/O.
    - Unified cocotb testbench `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell` verifies all designs in `designs/<design>/tb/llrf_shell/`, including the shell-level pulse modulation test.

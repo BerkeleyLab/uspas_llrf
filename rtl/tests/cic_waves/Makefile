@@ -5,7 +5,8 @@ DUT      = cic_waves
 COCOTB_TOPLEVEL       = test_$(DUT)
 COCOTB_TEST_MODULES   = test_$(DUT)
 
-VERILOG_SOURCES +=  $(LOCALBUS_DIR)/localbus_pkg.sv $(RTL_CORE_DIR)/llrf_core_pkg.sv
+include $(RTL_TESTS_DIR)/core_cfg.mk
+VERILOG_SOURCES +=  $(LOCALBUS_DIR)/localbus_pkg.sv $(CORE_CFG_PKG) $(RTL_CORE_DIR)/llrf_core_pkg.sv
 VERILOG_SOURCES +=  test_$(DUT)_pkg.sv
 VERILOG_SOURCES +=  test_$(DUT).sv
 VERILOG_SOURCES +=  $(DSP_DIR)/dpram.v
