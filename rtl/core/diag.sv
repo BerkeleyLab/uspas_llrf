@@ -1,6 +1,6 @@
 `default_nettype none
 
-// Diagnostics (plan §2.2): raw and I/Q signal buffers, cic_waves (circular
+// Diagnostics (plan §2.2): raw (if RAW_ADC_BUF) and I/Q signal buffers, cic_waves (circular
 // buffer, slow readout, interlock stream), the RF power interlock
 // (monitor_inlk), the ARC interlock (arc_inlk), and their readback words
 // and lb_clk status.
@@ -113,7 +113,8 @@ pulse_gen #(.AW(32)) sig_buf_trig_gen (
 );
 
 genvar ch;
-generate for (ch = 0; ch < N_ADC; ch = ch + 1) begin: gen_adc_raw
+generate if (RAW_ADC_BUF) begin: gen_raw
+for (ch = 0; ch < N_ADC; ch = ch + 1) begin: gen_adc_raw
     sig_buf #(.AW(SIG_BUF_AW), .DW(DW)) sig_buf_raw (
         .sig_clk        (dsp_clk                ),
         .sig_dat        (adc[ch]                ),
@@ -128,6 +129,12 @@ generate for (ch = 0; ch < N_ADC; ch = ch + 1) begin: gen_adc_raw
         .buf_transferred(sig_buf_transferred[ch])
     );
     assign rd_adc_buf[ch] = {{(32-DW){adc_raw_out[ch][DW-1]}}, adc_raw_out[ch]};
+end
+end else begin: no_raw  // the map has no adcN_buf or sig_buf_ready window
+for (ch = 0; ch < N_ADC; ch = ch + 1) begin: gen_adc_raw
+    assign rd_adc_buf[ch] = '0;
+end
+assign adc_raw_ready = '0;
 end endgenerate
 
 generate for (ch = 0; ch < N_CH; ch = ch + 1) begin: gen_sig_iq
@@ -165,7 +172,7 @@ generate for (ch = 0; ch < N_CH; ch = ch + 1) begin: gen_sig_iq
     assign rd_sig_q_buf[ch] = {{(32-DWBB){sig_q_buf_out[ch][DWBB-1]}}, sig_q_buf_out[ch]};
 end endgenerate
 
-assign sig_buf_count = adc_raw_counts[0];
+assign sig_buf_count = sig_iq_buf_counts[0];  // all buffers capture together
 assign rd_sig_buf_ready = {{(32-N_ADC){1'b0}}, adc_raw_ready};
 assign rd_sig_iq_buf_ready = {{(32-2*N_CH){1'b0}}, sig_iq_buf_ready};
 

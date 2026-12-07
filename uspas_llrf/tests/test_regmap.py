@@ -1,7 +1,7 @@
 """Register map checks (plan §2.4): the generated llrf_shell.json against the
 step-1 baselines, the ALSU Modbus map, the boot-time registers of the model,
-the allocator, the SoC address-map header script and the block config
-structs."""
+the allocator, the SoC address-map header script, the block config
+structs and the map's selection (platform blocks, raw ADC buffers)."""
 import dataclasses
 import importlib.util
 import json
@@ -178,8 +178,10 @@ SHELL_PKG = TOP / 'rtl' / 'core' / 'llrf_shell_pkg.sv'
 
 
 def pkg_text():
-    """Both packages, the core's first (the shell's uses its parameters)."""
-    return CORE_PKG.read_text() + SHELL_PKG.read_text()
+    """The generated configuration package (base map), then both packages,
+    the core's first (the shell's uses its parameters)."""
+    cfg = regmap.core_pkg_sv(regmap.load_map(), 'test')
+    return cfg + CORE_PKG.read_text() + SHELL_PKG.read_text()
 
 
 CFG_STRUCT = re.compile(r"typedef struct packed \{([^{}]*)\}\s*(\w+)_cfg_t;")
@@ -188,9 +190,10 @@ CFG_MEMBER = re.compile(r"^\s*logic\s+(signed\s+)?(?:\[([\w+\- ]+):(\d+)\])?\s*(
 
 def pkg_params(text):
     """{name: value} of the integer localparams in text; a value is a number
-    or a sum or difference of numbers and earlier localparams (N_ADC + N_DRIVE)."""
+    or a sum or difference of numbers and earlier localparams (N_ADC + N_DRIVE),
+    package-qualified or not (llrf_core_cfg_pkg::N_ADC)."""
     params = {}
-    for m in re.finditer(r"localparam int (\w+) = ([\w+\- ]+);", text):
+    for m in re.finditer(r"localparam int (\w+) = ([\w+\-: ]+);", re.sub(r"\b\w+::", "", text)):
         terms = re.findall(r"([+-]?)\s*(\w+)", m[2])
         if all(t.isdigit() or t in params for _, t in terms):
             params[m[1]] = sum((-1 if sign == '-' else 1) * (int(t) if t.isdigit() else params[t])
@@ -256,6 +259,7 @@ def test_inst_array(tmp_path):
         pytest.skip("sv2v not found")
     typedef = "    typedef struct packed { logic [31:0] width; logic [31:0] delay; } trg_cfg_t;\n"
     files = {'localbus_pkg.sv': (TOP / 'rtl' / 'localbus' / 'localbus_pkg.sv').read_text(),
+             'llrf_core_cfg_pkg.sv': regmap.core_pkg_sv(m, 'test'),
              'llrf_core_pkg.sv': CORE_PKG.read_text(),
              'llrf_shell_pkg.sv': SHELL_PKG.read_text().replace("endpackage", typedef + "endpackage"),
              'llrf_shell_regmap_pkg.sv': pkg, 'llrf_shell_regs.sv': regs}
@@ -272,3 +276,55 @@ def test_wave_trig_encoding():
              'ALWAYS': 'Always', 'MIXED': 'Mixed'}
     rtl = {names[m[1]]: int(m[2]) for m in re.finditer(r"WAVE_TRIG_(\w+)\s*=\s*3'd(\d+)", CORE_PKG.read_text())}
     assert rtl == {e.name: e.value for e in regmap.WaveTrigSel}
+
+
+# --- the map's selection (plan step 19b): platform blocks, raw ADC buffers
+
+CORE_ONLY = TOP / 'rtl' / 'tests' / 'llrf_core_lint' / 'design.py'
+
+
+def map_names(m):
+    return {x.name for x in m.regs + m.status + m.blocks + m.aliases}
+
+
+def test_platform_blocks():
+    """Every name of PLATFORM_BLOCKS is a base register or status word, in
+    one block only; the base shell has every block; an unknown block is
+    refused."""
+    base = {x.name for x in regmap.base_regs() + regmap.base_status()}
+    names = [n for ns in regmap.PLATFORM_BLOCKS.values() for n in ns]
+    assert set(names) <= base, sorted(set(names) - base)
+    assert sorted(regmap.BASE_PLATFORM) == sorted(regmap.PLATFORM_BLOCKS)
+    assert len(names) == len(set(names))
+    with pytest.raises(AssertionError, match="unknown blocks"):
+        regmap.platform_drop(['rx_chain', 'evr_core'])
+
+
+def test_core_only_map():
+    """The core-only map (rtl/tests/llrf_core_lint/design.py, which make lint
+    there checks with llrf_core): no platform register or status word, no raw
+    ADC buffer and their ready bits, the I/Q buffers from SIG_BUF_BASE, the
+    base map's other names unchanged. The register file keeps the raw
+    buffers' ports, unused, and the dac and evr configs are placeholders."""
+    m, base = regmap.load_map(CORE_ONLY), regmap.load_map()
+    platform = {n for ns in regmap.PLATFORM_BLOCKS.values() for n in ns}
+    raw = {'sig_buf_ready', *(f'adc{c}_buf' for c in range(regmap.N_ADC))}
+    assert map_names(m) == map_names(base) - platform - raw
+    blocks = {b.name: b for b in m.blocks}
+    assert blocks['adc0_i_buf'].base == regmap.SIG_BUF_BASE
+    assert not m.raw_adc_buf and "RAW_ADC_BUF = 1'b0;" in regmap.core_pkg_sv(m, 'test')
+    regs = regmap.regs_sv(m, 'test')
+    assert "    input wire [31:0] rd_adc_buf [8],  // no window in this map\n" in regs
+    assert "assign cfg_dac = '0;" in regs and "assign cfg_evr = '0;" in regs
+    assert "        logic [0:0] unused;\n    } cfg_evr_t;" in regmap.pkg_sv(m, 'test')
+
+
+@pytest.mark.parametrize('design', DESIGNS)
+def test_raw_adc_buf(design):
+    """The designs keep the raw ADC buffers: the register file's ports are
+    the same with or without them."""
+    m = regmap.load_map(regmap.design_file(design))
+    assert m.raw_adc_buf and 'adc7_buf' in map_names(m)
+    no_raw = dataclasses.replace(m, blocks=regmap.base_blocks(m.sig_buf_aw, False), raw_adc_buf=False)
+    ports = re.compile(r"^    (?:input|output) .*?(\w+)(?: \[\d+\])?,?(?:  //.*)?$", re.M)
+    assert ports.findall(regmap.regs_sv(m, 'test')) == ports.findall(regmap.regs_sv(no_raw, 'test'))

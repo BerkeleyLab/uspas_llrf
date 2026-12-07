@@ -6,12 +6,17 @@ and the allocation are in regdecl.py, shared with marble_bsp's map
 The base map is base_regs() (rw registers), base_status() (status words),
 base_blocks() (readback windows) and base_aliases(). A design extends the
 registers in designs/<d>/design.py, which defines design(rm) returning the
-register list; rm is this module. It is the single source of register facts:
+register list; rm is this module. The design also selects what the map
+has (plan step 19b): the platform blocks outside llrf_core (PLATFORM, from
+PLATFORM_BLOCKS; BASE_PLATFORM by default) and the raw ADC buffers
+(RAW_ADC_BUF). This module is the single source of register facts:
 besides the generated outputs below, the model's boot-time registers
 (init_registers(), LLRFShell) and the register encodings (WaveTrigSel,
 DacDriveSel, InlkFaultMode) come from here.
 
 Outputs, written by the command line below:
+- llrf_core_cfg_pkg.sv: the core's configuration, N_ADC, N_DRIVE and
+  RAW_ADC_BUF, which llrf_core_pkg.sv imports;
 - llrf_shell_regmap_pkg.sv: cfg_<domain>_t and status_<domain>_t structs,
   ADDR_* constants, MAP_SIG_BUF_AW and MAP_MOD_AW. The registers of a block
   instance form one field of the block's config type, cfg_<domain>.<inst>
@@ -21,7 +26,9 @@ Outputs, written by the command line below:
   so llrf_core's ports do not depend on the design;
 - llrf_shell_regs.sv: register storage and decode, the readback mirror, the
   status banks, the write strobes of writable windows (modulation tables)
-  and the readback mux over every window;
+  and the readback mux over every window. Its ports are those of the full
+  base map, so llrf_core's connections do not depend on the selection: a
+  window the map leaves out keeps its port, unused;
 - llrf_shell.json: the whole register map (leep schema).
 
 rw register addresses are allocated as newad did (newad.py -l -m -w 17
@@ -48,8 +55,8 @@ DOMAINS = {'lb': 'lb', 'dsp': 'lb_dsp', 'dac': 'lb_dac', 'evr': 'lb_evr'}
 LB_HI = regdecl.LB_HI
 RW_BASE = 0x11000    # rw register window, mirrored for readback
 MIRROR_MAX_AW = regdecl.MIRROR_MAX_AW
-N_DRIVE = 2
-N_ADC = 8
+N_DRIVE = 2          # feedback loops (llrf_core_cfg_pkg.sv)
+N_ADC = 8            # receive channels (llrf_core_cfg_pkg.sv)
 SIG_BUF_AW = 11      # signal buffer depth 2^SIG_BUF_AW (D1); designs may override
 SIG_BUF_BASE = 0x12000
 MOD_AW = 14          # modulation table depth 2^MOD_AW (loop_ctrl)
@@ -154,6 +161,34 @@ def sin_regs(n):
             loop_reg(n, 'sin_modulo', 12, init=0),
             loop_reg(n, 'sin_phase_step_h', 32, init=0),
             loop_reg(n, 'sin_phase_step_l', 12, init=0)]
+
+
+# Platform blocks: the registers and status words of the blocks outside
+# llrf_core that the Zest shells have (rtl/frontend/, the EVR receiver). A
+# design selects the blocks its shell has, PLATFORM in design.py (default:
+# BASE_PLATFORM); the map leaves out the others' names. PLATFORM = [] is
+# llrf_core's map alone.
+PLATFORM_BLOCKS = {
+    'rx_chain': ['rx_dds_phase_step', 'rx_dds_phase_shift', 'rx_dds_modulo', 'rx_dds_amplitude'],
+    'tx_chain': ['dac_drive_sel', 'tx_dds_phase_step', 'tx_dds_phase_shift', 'tx_dds_modulo',
+                 'tx_dds_amplitude', 'duc_spectral_flip', 'tx_afe_spectral_flip'],
+    # event receiver: event count and timestamp (timing_core, LEMP's timing_core_local)
+    'evr': ['evr_evcnt', 'evr_ts_valid'],
+    # timing_core's event code, output clock and heartbeat/PPS
+    'timing_core': ['evcode', 'evr_oc_delay', 'evr_hb_valid', 'evr_pps_valid', 'evr_oc_valid',
+                    'evr_oc_frequency'],
+}
+# the base shell's blocks (rtl/core/llrf_shell.sv): the PLATFORM of a design
+# without one (uspas, alsu, awa, pip-ii)
+BASE_PLATFORM = ['rx_chain', 'tx_chain', 'evr', 'timing_core']
+
+
+def platform_drop(platform):
+    """Names of the platform blocks a design leaves out (platform: the
+    selected PLATFORM_BLOCKS keys)."""
+    unknown = set(platform) - set(PLATFORM_BLOCKS)
+    assert not unknown, f"PLATFORM: unknown blocks {sorted(unknown)}, known {list(PLATFORM_BLOCKS)}"
+    return {name for blk, names in PLATFORM_BLOCKS.items() if blk not in platform for name in names}
 
 
 def base_regs():
@@ -274,25 +309,28 @@ def place_status(status, new, domain='lb'):
     return status + placed
 
 
-def sig_buf_bases(sig_buf_aw):
-    """Packed signal buffers (§1.1): raw ADC, then I and Q of the ADC and
-    drive channels, each 2^sig_buf_aw deep, from SIG_BUF_BASE."""
+def sig_buf_bases(sig_buf_aw, raw_adc_buf=True):
+    """Packed signal buffers (§1.1): raw ADC (if raw_adc_buf), then I and Q
+    of the ADC and drive channels, each 2^sig_buf_aw deep, from SIG_BUF_BASE."""
     size, n_ch = 1 << sig_buf_aw, N_ADC + N_DRIVE
     raw = SIG_BUF_BASE
-    i_base = raw + N_ADC * size
+    i_base = raw + (N_ADC * size if raw_adc_buf else 0)
     q_base = i_base + n_ch * size
     assert q_base + n_ch * size <= MOD_BASE, f"signal buffers overrun 0x{MOD_BASE:x}"
     return raw, i_base, q_base
 
 
-def base_blocks(sig_buf_aw=SIG_BUF_AW):
-    """Readback windows shared by the designs."""
+def base_blocks(sig_buf_aw=SIG_BUF_AW, raw_adc_buf=True):
+    """Readback windows shared by the designs; raw_adc_buf: the raw ADC
+    buffers and their ready bits (sig_buf_ready)."""
     sig = [f'adc{c}' for c in range(N_ADC)] + [f'drv{n}' for n in range(N_DRIVE)]
     size = 1 << sig_buf_aw
-    raw, i_base, q_base = sig_buf_bases(sig_buf_aw)
+    raw, i_base, q_base = sig_buf_bases(sig_buf_aw, raw_adc_buf)
+    raw_ready = [Block('sig_buf_ready', 0x10801, 0, N_ADC, 'rd_sig_buf_ready')] if raw_adc_buf else []
+    n_raw = N_ADC if raw_adc_buf else 0
     return [
         Block('llrf_circle_ready', 0x10800, 0, 2, 'rd_circle_ready'),
-        Block('sig_buf_ready', 0x10801, 0, 8, 'rd_sig_buf_ready'),
+        *raw_ready,
         Block('sig_iq_buf_ready', 0x10802, 0, 20, 'rd_sig_iq_buf_ready'),
         Block('dsp_slow_data', 0x10900, 8, 16, 'rd_slow'),
         Block('mon_amp', 0x10a00, 4, 16, 'rd_mon_amp', signed=True),
@@ -300,7 +338,7 @@ def base_blocks(sig_buf_aw=SIG_BUF_AW):
         Block('fault_amp', 0x10a20, 4, 16, 'rd_fault_amp', signed=True,
               description='Monitor amplitude latched at the first fault, per channel'),
         *[Block(f'adc{c}_buf', raw + size * c, sig_buf_aw, 16, 'rd_adc_buf', c, signed=True)
-          for c in range(N_ADC)],
+          for c in range(n_raw)],
         *[Block(f'{s}_i_buf', i_base + size * c, sig_buf_aw, 18, 'rd_sig_i_buf', c, signed=True)
           for c, s in enumerate(sig)],
         *[Block(f'{s}_q_buf', q_base + size * c, sig_buf_aw, 18, 'rd_sig_q_buf', c, signed=True)
@@ -329,6 +367,7 @@ def base_aliases():
 @dataclass
 class RegMap(regdecl.RegMap):
     sig_buf_aw: int = SIG_BUF_AW
+    raw_adc_buf: bool = True
 
 
 def init_registers(regs):
@@ -433,6 +472,17 @@ def cfg_fields(m, dom):
     return "".join(out)
 
 
+def core_pkg_sv(m, source):
+    """llrf_core_cfg_pkg.sv: the core's configuration (llrf_core_pkg.sv
+    imports its values)."""
+    return (f"// Generated by uspas_llrf/regmap.py from {source}; do not edit.\n"
+            "package llrf_core_cfg_pkg;\n"
+            f"    localparam int N_ADC = {N_ADC};    // receive channels\n"
+            f"    localparam int N_DRIVE = {N_DRIVE};  // feedback loops\n"
+            f"    localparam bit RAW_ADC_BUF = 1'b{int(m.raw_adc_buf)};  // raw ADC buffers (adcN_buf)\n"
+            "endpackage\n")
+
+
 def pkg_sv(m, source):
     addr, _, mirror_aw = allocate(m.regs)
     out = [f"// Generated by uspas_llrf/regmap.py from {source}; do not edit.\n",
@@ -492,7 +542,7 @@ def regs_sv(m, source):
     addr, mirror_base, mirror_aw = allocate(m.regs)
     tables = [r for r in m.regs if r.aw]
     ports = {}
-    for b in m.blocks:
+    for b in base_blocks(m.sig_buf_aw) + m.blocks:  # the full base map's ports (llrf_core)
         n = ports.setdefault(b.port, 0)
         ports[b.port] = max(n, 0 if b.index is None else b.index + 1)
     # every port typed (input wire, output logic): the file has
@@ -507,7 +557,9 @@ def regs_sv(m, source):
         io += [f"    input wire [{r.aw - 1}:0] {r.name}_addr,", f"    output logic [{r.width - 1}:0] {r.name},"]
     io += ["    input wire status_lb_t status_lb,", "    input wire status_dsp_t status_dsp,",
            "    output logic xfer_snap,  // dsp_clk strobe: snapshot multi-word dsp status"]
-    io += [f"    input wire [31:0] {p}" + (f" [{n}]" if n else "") + "," for p, n in ports.items()]
+    used = {b.port for b in m.blocks}
+    io += [f"    input wire [31:0] {p}" + (f" [{n}]" if n else "") + ","
+           + ("" if p in used else "  // no window in this map") for p, n in ports.items()]
     wports = {}
     for b in m.blocks:
         if b.write:
@@ -589,9 +641,10 @@ def design_file(design):
 
 def design_scope(fname=None):
     """Namespace of designs/<d>/design.py (empty for the base map). It may
-    define SIG_BUF_AW, design(rm) returning the registers, status(rm)
-    returning the status words and aliases(rm, m) returning extra aliases;
-    rm is this module."""
+    define SIG_BUF_AW, PLATFORM (the PLATFORM_BLOCKS the design has),
+    RAW_ADC_BUF, design(rm) returning the registers, status(rm) returning
+    the status words and aliases(rm, m) returning extra aliases; rm is this
+    module."""
     scope = {}
     if fname:
         with open(fname) as f:
@@ -600,24 +653,31 @@ def design_scope(fname=None):
 
 
 def load_design(fname=None):
-    """Registers of a design: design(rm) from fname, or the base map."""
+    """Registers of a design: design(rm) from fname, or the base map,
+    without the platform blocks the design leaves out."""
     import sys
     rm = sys.modules[__name__]
-    regs = design_scope(fname).get('design', lambda rm: rm.base_regs())(rm)
+    scope = design_scope(fname)
+    drop = platform_drop(scope.get('PLATFORM', BASE_PLATFORM))
+    regs = [r for r in scope.get('design', lambda rm: rm.base_regs())(rm) if r.name not in drop]
     check(regs)
     return regs
 
 
 def load_map(fname=None):
     """Register map of a design: registers from load_design(), status words
-    from status(rm) or the base, blocks with the design's SIG_BUF_AW, and
+    from status(rm) or the base (without the platform blocks the design
+    leaves out), blocks with the design's SIG_BUF_AW and RAW_ADC_BUF, and
     aliases."""
     import sys
     rm = sys.modules[__name__]
     scope = design_scope(fname)
     sig_buf_aw = scope.get('SIG_BUF_AW', SIG_BUF_AW)
-    status = scope.get('status', lambda rm: rm.base_status())(rm)
-    m = RegMap(load_design(fname), status, base_blocks(sig_buf_aw), base_aliases(), sig_buf_aw)
+    raw_adc_buf = scope.get('RAW_ADC_BUF', True)
+    drop = platform_drop(scope.get('PLATFORM', BASE_PLATFORM))
+    status = [s for s in scope.get('status', lambda rm: rm.base_status())(rm) if s.name not in drop]
+    m = RegMap(load_design(fname), status, base_blocks(sig_buf_aw, raw_adc_buf), base_aliases(),
+               sig_buf_aw, raw_adc_buf)
     if 'aliases' in scope:
         m.aliases += scope['aliases'](rm, m)
     windows(m)
@@ -632,7 +692,8 @@ def main():
     source = args.design or 'base_regs()'
     os.makedirs(args.outdir, exist_ok=True)
     m = load_map(args.design)
-    for fname, text in (('llrf_shell_regmap_pkg.sv', pkg_sv(m, source)),
+    for fname, text in (('llrf_core_cfg_pkg.sv', core_pkg_sv(m, source)),
+                        ('llrf_shell_regmap_pkg.sv', pkg_sv(m, source)),
                         ('llrf_shell_regs.sv', regs_sv(m, source))):
         with open(os.path.join(args.outdir, fname), 'w') as f:
             # a mistyped net is an error, not an implicit 1-bit wire; the

@@ -4,12 +4,14 @@
 // channel counts, widths, the block config structs, the trigger encoding and
 // the permits. The platform's own types (the Zest's DAC samples and LO) are
 // in llrf_shell_pkg.sv; the register map types are generated separately
-// (designs/<d>/_gen/llrf_shell_regmap_pkg.sv). The same in every design for
-// now; plan step 19b generates the numbers from the design declaration.
+// (designs/<d>/_gen/llrf_shell_regmap_pkg.sv). The configuration, the
+// channel counts and the raw ADC buffers, is generated with the register map
+// (_gen/llrf_core_cfg_pkg.sv, uspas_llrf/regmap.py).
 package llrf_core_pkg;
-    localparam int N_ADC = 8;    // receive channels
-    localparam int N_DRIVE = 2;  // feedback loops
+    localparam int N_ADC = llrf_core_cfg_pkg::N_ADC;      // receive channels
+    localparam int N_DRIVE = llrf_core_cfg_pkg::N_DRIVE;  // feedback loops
     localparam int N_CH = N_ADC + N_DRIVE;
+    localparam bit RAW_ADC_BUF = llrf_core_cfg_pkg::RAW_ADC_BUF;  // raw ADC buffers in diag
     localparam int DW = 16;      // raw ADC sample width
     localparam int DWBB = 18;    // baseband width
     localparam int LB_ADW = localbus_pkg::LB_ADW;
