@@ -8,8 +8,8 @@
 // design_mid.vh drives design_in and uses design_out. This design has no
 // design I/O: one unused bit each (a packed struct cannot be empty).
 package design_pkg;
-    import llrf_shell_pkg::permit_in_t;
-    import llrf_shell_pkg::permit_out_t;
+    import llrf_core_pkg::permit_in_t;
+    import llrf_core_pkg::permit_out_t;
 
     typedef struct packed {
         logic unused;
@@ -19,7 +19,7 @@ package design_pkg;
         logic unused;
     } design_out_t;
 
-    // the base shell's permit and ARC I/O (llrf_shell_pkg): none here, so the
+    // the base shell's permit and ARC I/O (llrf_core_pkg): none here, so the
     // external permits are held on and the ARC inputs off, and the outputs go
     // nowhere
     function automatic permit_in_t to_permits(design_in_t d);

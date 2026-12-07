@@ -21,7 +21,7 @@
 // for design hooks such as ALSU's phase_ramp. The registers come as one
 // loop_cfg_t (cfg_dsp.loop[n]); cfg.adc_chan selects field_i/q outside.
 module loop_ctrl
-    import llrf_shell_pkg::*;
+    import llrf_core_pkg::*;
 #(
     parameter EW = 15         // dsp_core error width
 ) (
@@ -51,7 +51,7 @@ module loop_ctrl
     output logic pulse_dval,
     output logic pulse_last,
     output logic [PULSE_AW-1:0] pulse_idx,
-    output logic [PULSE_AW-1:0] pulse_clk,     // dsp clocks into the pulse (any res_shift)
+    output logic [PULSE_AW-1:0] pulse_cycle,   // dsp clocks into the pulse (any res_shift)
     output logic signed [DWBB-1:0] amp_setpoint_mod,  // setpoints after modulation
     output logic signed [DWBB-1:0] phs_setpoint_mod,  // (and clamp), into dsp_core
     output logic [DWBB:0] sin_phase,                  // the sinusoid's dds phase (slow data, step 13b)
@@ -79,7 +79,7 @@ pulse_gen #(.AW(PULSE_AW), .RW(PULSE_RW)) pulse_gen (
     .pulse_last (pulse_last),
     .pulse_dval (pulse_dval),
     .pulse_idx  (pulse_idx),
-    .pulse_clk  (pulse_clk)
+    .pulse_cycle (pulse_cycle)
 );
 
 // ---------------------------------------------------------------------------

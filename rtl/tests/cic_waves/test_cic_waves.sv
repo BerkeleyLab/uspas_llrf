@@ -76,7 +76,7 @@ module test_cic_waves
         for (int n = 0; n < N_AUX; n++) slow_aux_words[n] = slow_aux[16*(N_AUX-1-n) +: 16];
 
     // cic_waves' control registers as its struct
-    llrf_shell_pkg::cic_cfg_t cic_cfg;
+    llrf_core_pkg::cic_cfg_t cic_cfg;
     assign cic_cfg = '{
         wave_samp_per:   cic_wave_samp_per,
         chan_keep:       cic_chan_keep,
@@ -97,10 +97,10 @@ module test_cic_waves
     // ---------------------
     // Triggering logic
     // ---------------------
-    // encoding from llrf_shell_pkg; module localparams so the test reads them
-    localparam [2:0] WAVE_TRIG_ALWAYS = llrf_shell_pkg::WAVE_TRIG_ALWAYS,  // internal trigger, cbuf continuous
-                     WAVE_TRIG_INT    = llrf_shell_pkg::WAVE_TRIG_INT,     // internal trigger
-                     WAVE_TRIG_EXT    = llrf_shell_pkg::WAVE_TRIG_EXT;     // external trigger
+    // encoding from llrf_core_pkg; module localparams so the test reads them
+    localparam [2:0] WAVE_TRIG_ALWAYS = llrf_core_pkg::WAVE_TRIG_ALWAYS,  // internal trigger, cbuf continuous
+                     WAVE_TRIG_INT    = llrf_core_pkg::WAVE_TRIG_INT,     // internal trigger
+                     WAVE_TRIG_EXT    = llrf_core_pkg::WAVE_TRIG_EXT;     // external trigger
     localparam int INT_TRIG_PERIOD = 1000;
     // trigger flags in dsp_clk domain
     logic int_trig;

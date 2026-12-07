@@ -5,7 +5,7 @@
 // to lb_clk and the modulation table readback. The design shell supplies
 // each loop's drive permit, pulse mode and phase offset.
 module loops
-    import llrf_shell_pkg::*;
+    import llrf_core_pkg::*;
 (
     input wire            dsp_clk,
     input wire            dsp_reset,
@@ -24,7 +24,7 @@ module loops
     output bb_t           drive_q [N_DRIVE],
     output logic [N_DRIVE-1:0]  pulse_dval,
     output logic [PULSE_AW-1:0] pulse_idx [N_DRIVE],
-    output logic [PULSE_AW-1:0] pulse_clk [N_DRIVE],  // dsp clocks into the pulse
+    output logic [PULSE_AW-1:0] pulse_cycle [N_DRIVE],  // dsp clocks into the pulse
     output logic signed [14:0]  err_amp_lb [N_DRIVE],  // lb_clk
     output logic signed [14:0]  err_phs_lb [N_DRIVE],
     output bb_t           amp_setpoint_mod [N_DRIVE],  // setpoints into dsp_core, after
@@ -67,7 +67,7 @@ generate for (n = 0; n < N_DRIVE; n = n + 1) begin: gen_loops
         .pulse_dval       (pulse_dval[n]),
         .pulse_last       (),
         .pulse_idx        (pulse_idx[n]),
-        .pulse_clk        (pulse_clk[n]),
+        .pulse_cycle      (pulse_cycle[n]),
         .amp_setpoint_mod (amp_setpoint_mod[n]),
         .phs_setpoint_mod (phs_setpoint_mod[n]),
         .sin_phase        (sin_phase[n]),

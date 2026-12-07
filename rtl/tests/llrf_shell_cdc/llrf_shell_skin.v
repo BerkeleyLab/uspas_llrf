@@ -74,7 +74,7 @@ end
 
 llrf_shell #(.CBUF_AW(11)) dsp (
     .lb_clk             (lb_clk),
-    // lb_req_t (rtl/core/llrf_shell_pkg.sv) in its field order: write, read,
+    // lb_req_t (rtl/localbus/localbus_pkg.sv) in its field order: write, read,
     // rvalid, prefill, addr, wdata (a flat vector in the sv2v-converted shell)
     .lb_req             ({lb_write_r, lb_read_r, lb_rvalid_r, lb_prefill_r, lb_addr_r, lb_wdata_r}),
     .lb_rdata           (lb_rdata_x),

@@ -6,7 +6,7 @@
 
    iq_data, slow_bridge_data_in and slow_aux are arrays (iq_data: I of channel
    n at 2*n, Q at 2*n+1; slow_aux: the first word of the slow data first). The
-   control registers are one cic_cfg_t. N_CH is llrf_shell_pkg's: cic_cfg_t's
+   control registers are one cic_cfg_t. N_CH is llrf_core_pkg's: cic_cfg_t's
    chan_keep has that many bits.
 */
 `default_nettype none
@@ -36,7 +36,7 @@ module cic_waves #(
     input wire [DW-1:0]       slow_aux [N_SLOW_AUX],  // slow data words after the cycle counter, first word first; snapshot like evr_timestamp
 
     // Control registers
-    input wire llrf_shell_pkg::cic_cfg_t cic_cfg,
+    input wire llrf_core_pkg::cic_cfg_t cic_cfg,
 
     // triggers
     input wire                 wave_trig,
@@ -75,8 +75,8 @@ module cic_waves #(
         for (int n = 0; n < N_SLOW_AUX; n++) slow_aux_flat[DW*(N_SLOW_AUX-1-n) +: DW] = slow_aux[n];
     end
     // in an initial block: Vivado 2022.1 takes $error only there (UG901)
-    if (N_CH != llrf_shell_pkg::N_CH) begin : bad_n_ch
-        initial $error("cic_waves: N_CH must be llrf_shell_pkg::N_CH, the width of cic_cfg_t.chan_keep");
+    if (N_CH != llrf_core_pkg::N_CH) begin : bad_n_ch
+        initial $error("cic_waves: N_CH must be llrf_core_pkg::N_CH, the width of cic_cfg_t.chan_keep");
     end
 
     wire [15:0] cbuf_count;

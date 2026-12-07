@@ -1,7 +1,7 @@
 `default_nettype none
 
 module monitor_inlk
-    import llrf_shell_pkg::*;
+    import llrf_core_pkg::*;
 #(
     parameter N_CH = 10
 ) (

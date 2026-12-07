@@ -122,16 +122,16 @@ class TB_llrf_shell:
         assert phs_err < 0.1, "phase out-of-bound of 0.1 deg"
 
     def shell_scope(self, name):
-        """The llrf_shell scope that holds name: the shell, or its diag or
-        loops block."""
+        """The llrf_shell scope that holds name: the shell, its core
+        (llrf_core), or the core's diag or loops block."""
         shell = self.dut.llrf_shell
-        for scope in (shell, shell.diag):
+        for scope in (shell, shell.core, shell.core.diag):
             try:
                 getattr(scope, name)
                 return scope
             except AttributeError:
                 pass
-        return shell.loops
+        return shell.core.loops
 
     def shell_sig(self, name):
         """Internal llrf_shell signal, see shell_scope()."""

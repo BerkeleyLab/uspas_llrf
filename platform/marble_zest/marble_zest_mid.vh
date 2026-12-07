@@ -150,7 +150,7 @@ assign lb_rdata = git_rev_id_sel ? git_rev_id :
 // ----------------------------------
 // LLRF Subsystem, @ lb_base_0
 // ---------------------------------
-llrf_shell_pkg::adc_t [llrf_shell_pkg::N_ADC-1:0] adc_out_data;  // ADC n in adc_out_data[n]
+llrf_core_pkg::adc_t [llrf_core_pkg::N_ADC-1:0] adc_out_data;  // ADC n in adc_out_data[n]
 wire dac_clk_out;
 llrf_shell_pkg::dac_t [1:0] dac_out;  // A in dac_out[0], B in dac_out[1]
 wire [15:0] dac_a_out = dac_out[0];

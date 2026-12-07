@@ -1,7 +1,7 @@
 `default_nettype none
 
 module arc_inlk
-    import llrf_shell_pkg::*;
+    import llrf_core_pkg::*;
 #(
     parameter N_CH = 3,
     parameter F_CLK=125_000_000  // clk frequency [Hz], sets the 0.5 s test/reset pulse

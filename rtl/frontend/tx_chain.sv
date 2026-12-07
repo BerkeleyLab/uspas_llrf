@@ -3,6 +3,7 @@
 // TX path (plan §2.2): the TX LO in the dac_clk domain, one DUC per drive
 // (interpolation and domain crossing to dac_clk) and the DAC output select.
 module tx_chain
+    import llrf_core_pkg::*;
     import llrf_shell_pkg::*;
 (
     input wire         dsp_clk,
