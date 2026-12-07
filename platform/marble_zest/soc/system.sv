@@ -24,6 +24,10 @@ module system #(
     input  [31:0]       lb_merge_rdata,
 
     output              rst,
+    // each byte the CPU writes to UART0, as it goes out (one clk strobe per
+    // byte): the boot log that marble_bsp keeps for LEEP
+    output reg          boot_log_valid,
+    output reg [7:0]    boot_log_data,
     output [68:0]       mem_packed_fwd,
     input  [32:0]       mem_packed_ret,
 
@@ -181,6 +185,22 @@ uart_fifo_pack #(
     .mem_packed_fwd( packed_cpu_fwd ), //CPU > URT
     .mem_packed_ret( packed_URT0_ret )  //CPU < URT
 );
+
+// The bytes the CPU sends to UART0, for the boot log (marble_bsp): a write of
+// the low byte of UART_TX_REG (offset 0) completes when the UART takes the
+// byte, i.e. on its ready (packed_URT0_ret[32], one cycle: the CPU holds the
+// write until it sees ready, and the UART answers only its own addresses).
+// A full FIFO stalls the write, so each byte is taken once.
+wire [31:0] cpu_wdata = packed_cpu_fwd[68:37];
+wire [3:0]  cpu_wstrb = packed_cpu_fwd[36:33];
+wire [31:0] cpu_addr  = packed_cpu_fwd[32:1];
+wire        cpu_valid = packed_cpu_fwd[0];
+initial boot_log_valid = 0;
+initial boot_log_data = 0;
+always @(posedge clk) begin
+    boot_log_valid <= packed_URT0_ret[32] & cpu_valid & cpu_wstrb[0] & (cpu_addr[3:0] == 4'h0);
+    boot_log_data <= cpu_wdata[7:0];
+end
 
 reg [15:0] vaux_p=16'h0;
 wire [15:0] vaux_n = ~vaux_p;

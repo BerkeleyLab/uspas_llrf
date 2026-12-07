@@ -34,6 +34,21 @@ Or,
     make system_load MARBLE_SERIAL=42
 ```
 
+# Boot log over LEEP
+
+The boot log is also kept in the FPGA and readable over the network, without a serial cable:
+
+```bash
+    python -m uspas_llrf.tools.boot_log 192.168.19.42
+```
+
+`system.sv` passes each byte the CPU writes to UART0 (`boot_log_valid`, `boot_log_data`) to `marble_bsp`, which keeps the first 4096 bytes since the CPU's reset in `boot_log_buf` (one byte per word) and counts every byte in `boot_log_count` (saturating).
+Once the buffer is full, later bytes (replies to the console's commands) are dropped and only counted, so the boot log stays.
+A reset of the CPU (power-up, or `make system_load`) starts a new log, and the firmware restarts it at the start of `main()` (it writes `restart_boot_log` 1 then 0), so the log holds what the firmware printed and not the bootloader's output (its `ook` and, after `make system_load`, the echo of the whole program).
+A boot prints about 2.3 kB (the log below) to 2.7 kB, more when the clock phase alignment retries: about 44 bytes a retry, at most 16 for the DSP clock and 128 for each ADC clock, so a failed alignment is cut partway through its retries.
+The Marble status (about 3 kB) is printed only in verbose mode (`DEBUG_PRINT 1`, about 12 kB, cut at 4096 bytes); the console's `m` command prints it, and `get_bsp_info()` reads it over LEEP.
+`python -m uspas_llrf.tools.system_test` prints the log when the firmware's self-test (`system_bist_pass`) fails, and the topsim test (`make topsim_test`) checks it against the simulated console.
+
 # Booting log examples
 ## Normal booting log (#define DEBUG_PRINT 0)
 

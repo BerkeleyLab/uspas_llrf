@@ -3,7 +3,8 @@
 The board answers on the network, it runs the expected commit (its git ID,
 from the config ROM), and the firmware's boot self-test passed
 (system_bist_pass). With --console, also the SoC console check of
-marble_console.py (the main loop answers on the USB UART).
+marble_console.py (the main loop answers on the USB UART). If the self-test
+fails, the CPU's boot log (boot_log.py, read over LEEP) is printed.
 
 The board is checked from the moment it is programmed: each check retries
 until --timeout, so no fixed wait is needed after programming, and the first
@@ -17,6 +18,8 @@ import sys
 import time
 
 import leep
+
+from uspas_llrf.tools.boot_log import read_boot_log
 
 
 class Failed(Exception):
@@ -45,6 +48,20 @@ def ping(ip):
     return True if r.returncode == 0 else None
 
 
+def print_boot_log(dev):
+    """The CPU's boot log, from marble_bsp over LEEP."""
+    try:
+        log = read_boot_log(dev)
+    except Exception as e:
+        print(f'boot log: not read ({e})')
+        return
+    print(f'---- boot log ({log.count} bytes) ----')
+    print(log.text, end='' if log.text.endswith('\n') else '\n')
+    if log.count > log.kept:
+        print(f'[{log.count - log.kept} later bytes dropped, buffer {log.size} bytes]')
+    print('---- end of boot log ----')
+
+
 def check_board(ip, port, git_id, timeout):
     """The network checks; returns the device's git ID."""
     retry(f'ping {ip}', timeout, lambda: ping(ip))
@@ -60,7 +77,11 @@ def check_board(ip, port, git_id, timeout):
         if int(val) != 1:
             raise ValueError(f'system_bist_pass is {int(val)}')
         return True
-    retry('system_bist_pass', timeout, bist)
+    try:
+        retry('system_bist_pass', timeout, bist)
+    except Failed:
+        print_boot_log(dev)
+        raise
     print('system_bist_pass OK')
     return gid
 

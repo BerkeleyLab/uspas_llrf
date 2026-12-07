@@ -54,6 +54,12 @@ module marble_bsp #(
     output [15:0]   gt_rxdata,
     output [1:0]    gt_rxcharisk,
 
+    // the CPU's UART output (system.sv), lb_clk: the boot log, restarted by
+    // the SoC's reset
+    input           boot_log_reset,
+    input           boot_log_valid,
+    input  [7:0]    boot_log_data,
+
     // diagnostics
     output          in_use,
     output [7:0]    mac_status
@@ -203,6 +209,38 @@ dpram #(
 );
 
 // ---------------------
+// Boot log: the first 4k bytes the CPU sends to its UART since the SoC's
+// reset or the last restart_boot_log (boot_log_buf, 0x4000 - 0x4fff); later
+// bytes are dropped once it is full. boot_log_count counts every byte
+// (saturating), so software reads min(count, 4096) bytes and knows how many
+// were dropped. The firmware writes restart_boot_log 1 then 0 at the start
+// of main(), so the log does not keep what the bootloader sent (its "ok" and,
+// after a load over the UART, the echo of the whole program).
+// ---------------------
+localparam BOOT_LOG_AW = 12;
+wire [0:0] restart_boot_log;
+wire boot_log_clear = boot_log_reset | restart_boot_log;
+reg [31:0] boot_log_count = 0;
+wire boot_log_wen = boot_log_valid & (boot_log_count < (1 << BOOT_LOG_AW));
+always @(posedge lb_clk) begin
+    if (boot_log_clear) boot_log_count <= 0;
+    else if (boot_log_valid & ~&boot_log_count) boot_log_count <= boot_log_count + 1;
+end
+wire [7:0] lb_rdata_boot_log;
+dpram #(
+    .dw(8),
+    .aw(BOOT_LOG_AW)
+) boot_log_buf (
+    .clka   (lb_clk),
+    .addra  (boot_log_count[BOOT_LOG_AW-1:0]),
+    .dina   (boot_log_data),
+    .wena   (boot_log_wen & ~boot_log_clear),
+    .clkb   (lb_clk),
+    .addrb  (lb_addr[BOOT_LOG_AW-1:0]),
+    .doutb  (lb_rdata_boot_log)
+);
+
+// ---------------------
 // Register file and readback, generated: rw registers with their mirror, the
 // status bank (offset 0x2000) and the readback mux over the windows. The
 // mailbox (0x1000) is read through the unregistered bypass below, so its
@@ -217,6 +255,7 @@ marble_bsp_regs regs (
     .lb_wdata               (lb_wdata),
     .lb_rdata               (lb_rdata_r),
     .gt_soft_reset          (gt_soft_reset),
+    .restart_boot_log       (restart_boot_log),
     .gt_rx_slide_req        (gt_rx_slide_req),
     .mac_status_r           (mac_status_r),
     .gt_rx_clk_frequency    (gt_rx_clk_frequency),
@@ -225,8 +264,10 @@ marble_bsp_regs regs (
     .gt_rx_aligned          ({31'b0, gt_rx_aligned}),
     .evr_dsp_phsdiff        (evr_dsp_phsdiff),
     .gt_rx_reset_cnt        (gt_rx_reset_cnt),
+    .boot_log_count         (boot_log_count),
     .rd_marble_mbox_buf     (32'h0),
-    .rd_bsp_info_buf        ({24'h0, lb_rdata_buf})
+    .rd_bsp_info_buf        ({24'h0, lb_rdata_buf}),
+    .rd_boot_log_buf        ({24'h0, lb_rdata_boot_log})
 );
 
 // The mailbox readout from fake_dpram can't be registered again

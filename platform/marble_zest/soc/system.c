@@ -85,6 +85,10 @@ void init(void) {
 
 int main(void) {
     bool pass=true;
+    // restart the boot log (marble_bsp.sv), so it keeps what this program
+    // prints and not the bootloader's output
+    write_lb_reg(RESTART_BOOT_LOG, 1);
+    write_lb_reg(RESTART_BOOT_LOG, 0);
     init();
 #ifdef SIMULATION
 #ifdef XSIM_DBG  // top_sim
@@ -118,6 +122,9 @@ int main(void) {
     printf("GIT_REV_ID: %x\n", (uint32_t)read_lb_reg(LB_GIT_REV_ID));
 
     pass &= init_marble(&marble_init_data);
+    // the Marble status (about 3 kB of the boot log) only in verbose mode:
+    // the console's 'm' command prints it, and get_bsp_info() reads it
+    if (DEBUG_PRINT) print_marble_status();
     printf("==== Marble Init       ==== : %s.\n", pass?"PASS":"FAIL");
     pass &= init_zest(BASE_ZEST, &zest_init_data);
     printf("==== ZEST Init         ==== : %s.\n", pass?"PASS":"FAIL");

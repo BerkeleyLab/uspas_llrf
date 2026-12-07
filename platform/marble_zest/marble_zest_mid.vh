@@ -67,6 +67,8 @@ assign ext_irq = 4'b0;
 `endif
 
 wire        dsp_clk;  // the shell's
+wire        boot_log_valid;  // the CPU's UART bytes, to marble_bsp's boot log
+wire [7:0]  boot_log_data;
 system #(
     .LB_READ_DELAY(LB_READ_DELAY),
     .SYSTEM_HEX_PATH(SOC_IMAGE)  // set by the file that includes this one
@@ -84,6 +86,8 @@ system #(
     .lb_merge_req   (lb_merge_req),
     .lb_merge_rdata (lb_rdata),
     .rst            (rst),
+    .boot_log_valid (boot_log_valid),
+    .boot_log_data  (boot_log_data),
     .mem_packed_fwd (mem_packed_fwd),
     .mem_packed_ret (mem_packed_ret),
     .ext_mem_packed_fwd (ext_mem_packed_fwd),
@@ -238,6 +242,10 @@ marble_bsp #(
     .evr_gt_rxp     (MGT_RX_6_P    ),
     .gt_rxdata      (gt_rxdata    ),
     .gt_rxcharisk   (gt_rxcharisk ),
+
+    .boot_log_reset (rst           ),
+    .boot_log_valid (boot_log_valid),
+    .boot_log_data  (boot_log_data ),
 
     .in_use         (in_use        ),
     .mac_status     (mac_status    )
