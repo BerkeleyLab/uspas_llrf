@@ -15,6 +15,8 @@ Zest, which topsim does not model. Checks, all through the top's decode:
     runs that clock and the localbus clock from one clock);
   - the firmware passes its self-test (the XADC, and the LLRF init registers
     written and read back by the CPU) and sets system_bist_pass;
+  - the CPU's boot log, read from marble_bsp over LEEP, is what the console
+    printed: its lines appear in the console, in order;
   - the shell holds the init values: what the CPU wrote through its address
     header (llrf_regs_addr.h) reads back over Ethernet through the ROM's map;
   - distinct values written to every rw register (8 bits or more) of all
@@ -31,6 +33,8 @@ import time
 
 from leep.raw import LEEPDevice
 
+from uspas_llrf.tools.boot_log import read_boot_log
+
 TOP_JSON = 'marble_zest_top'
 # the BSP's GT reference clock counter, against the localbus clock
 BSP_FREQ = ('gt_refclk_frequency', 1 << 16)
@@ -44,6 +48,19 @@ NO_READBACK = set()
 def mask(value, info):
     """value in the register's width (LEEP sign-extends signed registers)"""
     return int(value) & ((1 << info['data_width']) - 1)
+
+
+def console_lines(line):
+    """A UART line as topsim.cpp prints it: in pieces of 80 bytes, with a
+    newline after each full piece."""
+    out = [line[i:i + 80] for i in range(0, len(line), 80)]
+    return out + [''] if len(line) % 80 == 0 else out
+
+
+def in_order(sub, seq):
+    """sub is a subsequence of seq (other output may come in between)"""
+    it = iter(seq)
+    return all(any(x == y for y in it) for x in sub)
 
 
 class Sim:
@@ -163,6 +180,18 @@ def main():
                 break
             time.sleep(0.1)
         check(bist == 1, f'system_bist_pass {bist}')
+
+        # the boot log (marble_bsp), against the console: it takes each byte
+        # as the CPU hands it to the UART, ahead of the serial line, so wait
+        # for the console to catch up with its last complete line
+        log = read_boot_log(dev)
+        check(log.kept == log.count > 0,
+              f'boot log: {log.kept} of {log.count} bytes, buffer {log.size}')
+        want = [c for line in log.text.split('\n')[:-1] for c in console_lines(line)]
+        t_end = time.monotonic() + 60
+        while not (ok := in_order(want, list(sim.lines))) and time.monotonic() < t_end:
+            time.sleep(1.0)
+        check(ok and len(want) > 0, f'boot log: its {len(want)} lines are the console\'s, in order')
 
         # the BSP's clock counter (its first gate period has passed by now)
         name, want = BSP_FREQ

@@ -107,6 +107,9 @@ end
     assign lb_req.prefill = 1'b0;
     assign lb_req.addr    = lb_addr;
     assign lb_req.wdata   = lb_wdata;
+    // the CPU's UART bytes (system.sv), with the SoC's reset
+    reg boot_log_reset=1, boot_log_valid=0;
+    reg [7:0] boot_log_data=0;
     marble_bsp #(
         .GT_TYPE            ("GT_SIM"),
         .LB_READ_DELAY      (LB_READ_DELAY),
@@ -138,10 +141,37 @@ end
         .gt_refclk_p   (gt_clk),
         .gt_refclk_n   (gt_clk),
         .evr_gt_rxp    (1'b0),
-        .evr_gt_rxn    (1'b0)
+        .evr_gt_rxn    (1'b0),
+
+        .boot_log_reset (boot_log_reset),
+        .boot_log_valid (boot_log_valid),
+        .boot_log_data  (boot_log_data)
     );
 
     localparam [24:0] SPI_MBOX_BASE=24'h41_000;
+    localparam [24:0] BOOT_LOG_BUF=24'h44_000;  // gen_regmap.py leaves out the arrays
+    localparam BOOT_LOG_N = 4096;
+
+    integer ix;
+    // the bytes written: ix*7+3 for the first BOOT_LOG_N, then 8'hee
+    function [7:0] boot_byte(input integer i);
+        boot_byte = i < BOOT_LOG_N ? i*7+3 : 8'hee;
+    endfunction
+    task boot_log_send(input [7:0] b);
+        begin
+            @(posedge lb_clk) begin boot_log_valid <= 1; boot_log_data <= b; end
+            @(posedge lb_clk) boot_log_valid <= 0;
+        end
+    endtask
+    task boot_log_check(input [23:0] addr, input [31:0] want, input [8*24:1] what);
+        begin
+            lb_read_task(addr, rdata);
+            fault = rdata != want;
+            $display("Time: %g ns: %0s = %5d, expect = %5d, %s",
+                $time, what, rdata, want, fault ? "FAIL":" OK");
+            fail |= fault;
+        end
+    endtask
     localparam [3:0]
         MBOX_CONFIG_S = 4'h1,
         MBOX_CONFIG_P = 4'h3,
@@ -189,6 +219,30 @@ end
             $time, rdata, freq_cnt_expect, fault ? "FAIL":" OK");
         fail |= fault;
 
+        // the first BOOT_LOG_N bytes since the SoC's reset are kept, later
+        // ones dropped and counted; a reset or restart_boot_log starts again
+        $display("---- Check the boot log ----");
+        @(posedge lb_clk) boot_log_reset <= 0;
+        for (ix = 0; ix < BOOT_LOG_N + 4; ix = ix + 1) boot_log_send(boot_byte(ix));
+        boot_log_check(BOOT_LOG_COUNT, BOOT_LOG_N + 4, "boot_log_count");
+        for (ix = 0; ix < 4; ix = ix + 1) boot_log_check(BOOT_LOG_BUF + ix, boot_byte(ix), "boot_log_buf[first]");
+        boot_log_check(BOOT_LOG_BUF + BOOT_LOG_N - 1, boot_byte(BOOT_LOG_N - 1), "boot_log_buf[last]");
+        @(posedge lb_clk) boot_log_reset <= 1;
+        @(posedge lb_clk) boot_log_reset <= 0;
+        boot_log_check(BOOT_LOG_COUNT, 0, "boot_log_count, reset");
+        boot_log_send(8'h5a);
+        boot_log_check(BOOT_LOG_COUNT, 1, "boot_log_count");
+        boot_log_check(BOOT_LOG_BUF, 8'h5a, "boot_log_buf[0]");
+        // the firmware's restart, as the start of main() writes it
+        boot_log_send(8'h11);
+        lb_write_task(RESTART_BOOT_LOG, 1);
+        boot_log_send(8'h22);  // dropped while the restart is held
+        lb_write_task(RESTART_BOOT_LOG, 0);
+        boot_log_check(BOOT_LOG_COUNT, 0, "boot_log_count, restart");
+        boot_log_send(8'h33);
+        boot_log_check(BOOT_LOG_COUNT, 1, "boot_log_count");
+        boot_log_check(BOOT_LOG_BUF, 8'h33, "boot_log_buf[0]");
+
         repeat (100) @ (posedge lb_clk);
         $display("---- Check EVR soft reset logic ----");
         lb_write_task(GT_SOFT_RESET, 1);
@@ -207,7 +261,7 @@ end
             $dumpfile("marble_bsp.vcd");
             $dumpvars(5, marble_bsp_tb);
         end
-        #(10_000 * LB_CLK_CYCLE);
+        #((3 * BOOT_LOG_N + 8000) * LB_CLK_CYCLE);  // the boot log test: about 2 * BOOT_LOG_N + 1000
         #(LB_CLK_CYCLE * (1 << FCNT_WIDTH));
         $display("Time: %g ns: Simulation timed-out.", $time);
         $display("FAIL");

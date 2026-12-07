@@ -19,7 +19,11 @@ BSP_BASE = 0x40000   # localbus segment 1: lb_addr[21:18] == 1; lb_addr is the 1
 
 def bsp_map():
     """Register map of marble_bsp. Everything is in lb_clk, so one 'lb' domain."""
-    regs = [Reg('gt_soft_reset', domain='lb'), Reg('gt_rx_slide_req', domain='lb')]
+    # restart_boot_log (written 1 then 0 by the firmware at the start of
+    # main(), so the bootloader's output is dropped) sorts after the gt_
+    # registers, so their addresses do not move
+    regs = [Reg('gt_soft_reset', domain='lb'), Reg('gt_rx_slide_req', domain='lb'),
+            Reg('restart_boot_log', domain='lb')]
     # bank at offset 0x2000, written by marble_bsp.sv (mac_status is aliased
     # mac_status_r in the JSON, as it was); gt_rx_aligned keeps the JSON width
     # of 32 bits that the old scan of the Verilog gave it, for compatibility
@@ -29,10 +33,13 @@ def bsp_map():
               Status('gt_rx_resetdone', 1, 0x2004),
               Status('gt_rx_aligned', 32, 0x2005),
               Status('evr_dsp_phsdiff', 13, 0x2006, signed=True),
-              Status('gt_rx_reset_cnt', 32, 0x2007)]
-    # the mailbox and the housekeeping buffer, wired in marble_bsp.sv
+              Status('gt_rx_reset_cnt', 32, 0x2007),
+              Status('boot_log_count', 32, 0x2008)]  # bytes the CPU sent to its UART since reset
+    # the mailbox, the housekeeping buffer and the boot log (the first 4k
+    # bytes of boot_log_count), wired in marble_bsp.sv
     blocks = [Block('marble_mbox_buf', 0x1000, 11, 8, 'rd_marble_mbox_buf'),
-              Block('bsp_info_buf', 0x3000, 12, 8, 'rd_bsp_info_buf')]
+              Block('bsp_info_buf', 0x3000, 12, 8, 'rd_bsp_info_buf'),
+              Block('boot_log_buf', 0x4000, 12, 8, 'rd_boot_log_buf')]
     check(regs)
     return RegMap(regs, status, blocks, [])
 
