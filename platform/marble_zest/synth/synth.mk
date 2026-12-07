@@ -25,8 +25,10 @@ system_top.xdc: $(SYNTH_DIR)/timing.xdc $(SOC_BUILD_DIR)/zest_fmc_dp.xdc top.xdc
 $(TARGET)_top.d: $(TARGET)_top.f system_top.xdc $(SOC_BUILD_DIR)/system32.dat
 	{ cat $<; printf '%s\n' $(abspath $(filter-out $<,$^)); } > $@
 
-#: Build bitstream
-$(TARGET)_top_$(DESIGN).bit: $(SYNTH_DIR)/$(TARGET)_top.tcl $(GT_TCL) $(GITID_TCL) $(TARGET)_top.d bit_stamp_mod
+#: Build bitstream. Its name carries the commit, so a new commit rebuilds it,
+#: and the sources of a clean commit are fixed. A dirty tree always rebuilds:
+#: the rule doesn't list the sources (they are in $(TARGET)_top.d).
+$(BITSTREAM): $(SYNTH_DIR)/$(TARGET)_top.tcl $(GT_TCL) $(GITID_TCL) $(TARGET)_top.d bit_stamp_mod $(if $(GIT_DIRTY),FORCE)
 	$(VIVADO_CMD) -source $< -tclargs $(TARGET)_top.d $(DESIGN) "$(SYNTH_OPT)" $(GITID_TCL) $(GT_TCL)
 
 #: Vivado's CDC report (report_cdc after implementation, with the waivers of

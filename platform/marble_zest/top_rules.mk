@@ -36,7 +36,8 @@ TARGET   = marble_zest
 vpath %.c $(BUILD_DIR)
 
 .PHONY: all clean
-all: $(TARGET)_top_$(DESIGN).bit
+# the first target, so the default; its bitfile is added below BITSTREAM
+all:
 
 SUB_IP_DIR = $(BSP_DIR)/ $(DESIGNS_DIR)/$(DESIGN)/
 
@@ -87,8 +88,15 @@ config_romx.v: $(TARGET).json
 
 # Used mostly to verify gitid reported by the LEEP Ethernet
 GIT_ID = $(shell git rev-parse --verify HEAD)
-GIT_32BIT_ID = $(shell git rev-parse --short=8 --verify HEAD)
+GIT_32BIT_ID = $(shell git rev-parse --verify HEAD | cut -c1-8)
 SYNTH_OPT += -DGIT_32BIT_ID=32'h$(GIT_32BIT_ID)
+# -dirty with local changes to tracked files, as marble_zest_top.tcl decides
+# (bedrock's get_dirty_git_id: git describe --dirty)
+GIT_DIRTY = $(findstring -dirty,$(shell git describe --always --dirty --exclude "*"))
+# the bitfile marble_zest_top.tcl writes (with its .bin), named after the
+# commit: built by synth.mk, loaded by hw.mk's system_config
+BITSTREAM = $(TARGET)_top_$(DESIGN).$(GIT_32BIT_ID)$(GIT_DIRTY).bit
+all: $(BITSTREAM)
 
 include $(TOP_COMMON_DIR)/synth/synth.mk
 include $(TOP_COMMON_DIR)/hw/hw.mk

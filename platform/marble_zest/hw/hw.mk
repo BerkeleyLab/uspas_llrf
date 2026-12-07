@@ -3,7 +3,6 @@
 
 IP_ADDRESS = 192.168.19.$(MARBLE_SERIAL)
 
-BITSTREAM = $(TARGET)_top_$(DESIGN).$(GIT_32BIT_ID).bit
 system_config:
 	@echo "Using Marble with serial number $(MARBLE_SERIAL)"
 	openocd \

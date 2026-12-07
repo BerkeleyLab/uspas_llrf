@@ -134,7 +134,12 @@ project_rpt $dest_dir
 swap_gitid $old_commit $new_commit 16 0
 swap_gitid $old_commit $new_commit 8 0
 
-write_bitstream -force -bin_file marble_zest_top_$fset.$gitid_for_filename.bit
-write_bitstream -force marble_zest_top_$fset.$gitid_for_filename.x.bit
-
-apply_bit_stamp_mod marble_zest_top_$fset.$gitid_for_filename $git_status(dirty) $git_status(time)
+# One bitgen: X.x.bit, with Vivado's header, and X.x.bin, the headerless image
+# for the SPI flash (-bin_file). apply_bit_stamp_mod (bedrock) turns X.x.bit
+# into X.bit, with the header's date set to the commit's on a clean tree, so
+# that a rebuild of a commit gives the same file; the .bin has no header.
+# X is the name top_rules.mk's BITSTREAM expects.
+set bit_base marble_zest_top_$fset.$gitid_for_filename
+write_bitstream -force -bin_file $bit_base.x.bit
+file rename -force $bit_base.x.bin $bit_base.bin
+apply_bit_stamp_mod $bit_base $git_status(dirty) $git_status(time)
