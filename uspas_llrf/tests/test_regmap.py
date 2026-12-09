@@ -328,3 +328,15 @@ def test_raw_adc_buf(design):
     no_raw = dataclasses.replace(m, blocks=regmap.base_blocks(m.sig_buf_aw, False), raw_adc_buf=False)
     ports = re.compile(r"^    (?:input|output) .*?(\w+)(?: \[\d+\])?,?(?:  //.*)?$", re.M)
     assert ports.findall(regmap.regs_sv(m, 'test')) == ports.findall(regmap.regs_sv(no_raw, 'test'))
+
+
+@pytest.mark.parametrize('design', DESIGNS + [CORE_ONLY])
+def test_dsp_status_addr(design):
+    """MAP_DSP_STATUS_ADDR, axil_lb_bridge's prefill address, is slot 0 of
+    the dsp status bank (evr_live_ts_lo) in every map, and the bank's other
+    status words are its 16 slots."""
+    m = regmap.load_map(design if design == CORE_ONLY else regmap.design_file(design))
+    dsp = {s.name: s.addr for s in m.status if s.domain == 'dsp'}
+    assert dsp['evr_live_ts_lo'] == regmap.DSP_STATUS_BASE
+    assert all(a >> 4 == regmap.DSP_STATUS_BASE >> 4 for a in dsp.values())
+    assert f"MAP_DSP_STATUS_ADDR = 18'h{regmap.DSP_STATUS_BASE:05x};" in regmap.pkg_sv(m, 'test')

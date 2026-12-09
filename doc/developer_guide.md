@@ -39,7 +39,8 @@ flake8 uspas_llrf rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
 The DSP testbenches use cocotb with Verilator (default) or Icarus Verilog.
 
 ```bash
-# Run the RTL unit tests (ddc, dds, sin_dds, duc, pi_scalar, pulse_gen, loop_ctrl, rx_chain, cic_waves)
+# Run the RTL unit tests (ddc, dds, sin_dds, duc, pi_scalar, pulse_gen, loop_ctrl, rx_chain, cic_waves,
+# axis_averager, axis_interpolator, axil_lb_bridge)
 make -C rtl/tests
 
 # Run one suite (rtl/tests/<suite>)
@@ -54,8 +55,11 @@ make -C examples/llrf_loop
 # warning fails, width warnings included. The Verilog library is waived in
 # rtl/core/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
 make -C designs/uspas lint
-# llrf_core alone with a core-only register map (rtl/tests/llrf_core_lint/design.py)
+# llrf_core alone with a core-only register map (rtl/tests/llrf_core_lint/design.py),
+# and the front-ends (AXI4-Lite bridge, AXI-Stream adapters) alone
 make -C rtl/tests/llrf_core_lint
+# The AXI4-Lite bridge on llrf_core's register file (that map), with cocotbext-axi
+make -C rtl/tests/axil_lb_bridge
 
 # A design's shell: its source list (llrf_shell.f) and register map (llrf_shell.json),
 # generated from uspas_llrf/regmap.py and the design's design.py
@@ -198,8 +202,8 @@ uspas_llrf/
 │   │       └── soc/           # Its firmware: design.mk, settings_design.h, init_zest.c, init_marble.c
 │   └── lemp/, alsu/           # LEMP: its own shell (llrf_shell.sv), design_pkg.sv, interlock/; ALSU: design_pkg.sv (permits, ARC detectors)
 ├── rtl/                       # Portable RTL (plan 14d; what uspas_llrf_core ships, step 19)
-│   ├── localbus/              # Localbus RTL shared by the shell, the BSP and the SoC: request types (localbus_pkg.sv), clock-domain copies (lb_xdomain.sv), readback mux (lb_rd_mux.sv)
-│   ├── dsp/                   # Verilog DSP primitives: dds, ddc/noniq_ddc, dac_duc, interpolator, pi_scalar, dsp_core (baseband PI feedback), pulse_gen, cic_timing, sig_buf, slow_bridge_shell
+│   ├── localbus/              # Localbus RTL shared by the shell, the BSP and the SoC: request types (localbus_pkg.sv), clock-domain copies (lb_xdomain.sv), readback mux (lb_rd_mux.sv), AXI4-Lite bridge for a guest without a localbus master (axil_lb_bridge.sv)
+│   ├── dsp/                   # Verilog DSP primitives: dds, ddc/noniq_ddc, dac_duc, interpolator, pi_scalar, dsp_core (baseband PI feedback), pulse_gen, cic_timing, sig_buf, slow_bridge_shell; the AXI-Stream adapters for several samples per beat (RFSoC): axis_averager, axis_interpolator
 │   ├── core/                  # The base SystemVerilog shell llrf_shell.sv, its packages and blocks: loops/loop_ctrl, diag/cic_waves, monitor_inlk, arc_inlk
 │   ├── frontend/              # Baseband in and out of the core: rx_chain, tx_chain (Zest IF)
 │   └── tests/                 # Cocotb unit tests, one directory per unit; llrf_shell/ (the base shell's TB wrapper), llrf_shell_cdc/ (CDC skin)
@@ -226,4 +230,5 @@ uspas_llrf/
    - A design's chassis I/O (the external trigger pin, PMOD outputs) is in `designs/<design>/marble/design_mid.vh`; see `designs/README.md`, Chassis I/O.
    - Unified cocotb testbench `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell` verifies all designs in `designs/<design>/tb/llrf_shell/`, including the shell-level pulse modulation test.
    - Roadmap (`doc/llrf_shell_unification_plan.md`): step 19, the portable LLRF core (`rtl/` and the register map as a package other platforms, such as RFSoC, install).
+   - Front-ends for such a guest (step 19c): `rtl/localbus/axil_lb_bridge.sv` puts the core's localbus segment behind AXI4-Lite. It holds each read for the read delay of 3, spaces writes 8 `lb_clk` cycles apart for the clock-domain copies, and before a read of the dsp status bank's slot 0 (`evr_live_ts_lo`, `MAP_DSP_STATUS_ADDR`) it prefills the bank, so software reads slot 0 first to take a consistent snapshot of the bank. `rtl/dsp/axis_averager.sv` and `axis_interpolator.sv` turn several samples per AXI-Stream beat into the core's one per clock and back (I/Q interleaved); `uspas_llrf/model/axis.py` models them bit for bit.
 6. **Analog Frontend TX Spectral Flip**: Supports `tx_afe_spectral_flip` XORed with `duc_spectral_flip` for hardware RF mixing polarity compensation.
