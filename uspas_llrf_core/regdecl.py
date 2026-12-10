@@ -9,7 +9,7 @@ rw register addresses are allocated as newad did (newad.py -l -m): largest
 tables first, then by name.
 
 This module uses the standard library only: the block builds run their map
-as a script, without importing the uspas_llrf package.
+as a script, without importing the uspas_llrf_core package.
 """
 import dataclasses
 from dataclasses import dataclass

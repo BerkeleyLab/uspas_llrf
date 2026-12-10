@@ -13,7 +13,7 @@ Calibration:
 """
 import numpy as np
 from matplotlib import pyplot as plt
-from uspas_llrf.model.dsp import WashoutFilter, DDS, DDC
+from uspas_llrf_core.model.dsp import WashoutFilter, DDS, DDC
 from uspas_llrf.utils import fit_sine
 
 

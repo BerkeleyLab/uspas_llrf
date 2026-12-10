@@ -29,7 +29,7 @@ default:
     - export PATH=$XILINX_VIVADO/bin:$PATH
     - python3 -m venv .venv
     - source .venv/bin/activate
-    - pip install -e .
+    - pip install -e . -e app  # the core (repository root) and the app
     - sv2v --version  # CI image: v0.0.12-19-g7808819 (doc/developer_guide.md)
 
 # Each job runs only when files it depends on change (rules:changes). In a
@@ -39,35 +39,39 @@ default:
 # Matrix jobs (TARGET) substitute their own design into the paths, so a
 # design builds and tests only for its own files and the shared ones.
 .paths:
-  # every job: CI, build setup, Python package, bedrock/modbus submodules
+  # every job: CI, build setup, Python packages, bedrock/modbus submodules
   common: &common
     - .gitlab-ci.yml
     - .gitlab/ci/**/*
     - dir_list.mk
     - settings.mk
     - pyproject.toml
+    - setup.py
+    - app/pyproject.toml
     - .gitmodules
     - submodules/*
     - submodules/**/*
   # Python sources of the generated register maps, init values and models
   regmap_py: &regmap_py
-    - uspas_llrf/*.py
-    - uspas_llrf/settings.json
-    - uspas_llrf/model/**/*.py
-  # what the tests import: the package (its __init__ imports app/) and the
-  # shared testbench; not tools/
+    - uspas_llrf_core/*.py
+    - uspas_llrf_core/settings.json
+    - uspas_llrf_core/designs/*.py
+    - uspas_llrf_core/model/**/*.py
+  # what the tests import: the core package, the app package's top level and
+  # the shared testbench; not app/ or tools/
   test_py: &test_py
-    - uspas_llrf/*.py
-    - uspas_llrf/settings.json
-    - uspas_llrf/model/**/*.py
-    - uspas_llrf/app/**/*.py
-    - uspas_llrf/tests/**/*.{py,json}
+    - uspas_llrf_core/**/*.{py,json}
+    - app/uspas_llrf/*.py
+    - app/uspas_llrf/tests/**/*.{py,json}
   # all Python (flake8)
   python: &python
-    - uspas_llrf/**/*.{py,json}
+    - uspas_llrf_core/**/*.{py,json}
+    - app/uspas_llrf/**/*.{py,json}
     - rtl/tests/**/*.py
     - examples/**/*.py
     - platform/marble_zest/bsp/bsp_regmap.py
+    - platform/marble_zest/soc/llrf/localbus_address_map.py
+    - setup.py
   # portable RTL and its unit tests
   rtl: &rtl
     - rtl/**/*.{v,sv,vh,svh,vlt,py,mk}
@@ -98,7 +102,7 @@ default:
   marble_bsp: &marble_bsp
     - platform/marble_zest/bsp/**/*.{v,sv,vh,json,mk,py,xdc}
     - platform/marble_zest/bsp/**/Makefile
-    - uspas_llrf/regdecl.py  # the register declarations bsp_regmap.py uses
+    - uspas_llrf_core/regdecl.py  # the register declarations bsp_regmap.py uses
   soc_common: &soc_common
     - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
     - platform/marble_zest/soc/**/Makefile
@@ -153,7 +157,8 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
+   - flake8 uspas_llrf_core app rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
+     platform/marble_zest/soc/llrf/localbus_address_map.py setup.py
 
 regmap_test:
   stage: test
@@ -164,7 +169,7 @@ regmap_test:
     - changes: *localbus
     - changes: *designs
   script:
-    - pytest uspas_llrf/tests/test_regmap.py
+    - pytest uspas_llrf_core/tests/test_regmap.py
 
 sv_lint:
   stage: test
@@ -178,11 +183,35 @@ sv_lint:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
     - make -C rtl/tests/llrf_core_lint  # llrf_core alone, core-only register map; the front-ends
 
+# the core as a guest gets it (step 19d): the wheel installed in a new venv,
+# IPs generated outside the checkout with the shipped bedrock and with
+# --bedrock (a copy of the submodule), each linted from its own file list
+core_wheel:
+  stage: test
+  rules:
+    - changes: *common
+    - changes: *regmap_py
+    - changes: *rtl_src
+    - changes: *localbus
+  script:
+    - pip install build
+    - python -m build --wheel -o /tmp/core_wheel .
+    - python3 -m venv /tmp/core_venv
+    - /tmp/core_venv/bin/pip install /tmp/core_wheel/*.whl
+    - cp -r submodules/bedrock /tmp/guest_bedrock
+    - cd /tmp
+    - /tmp/core_venv/bin/uspas-llrf-core gen --io axis -o ip_shipped
+    - /tmp/core_venv/bin/uspas-llrf-core gen --bus lb --bedrock /tmp/guest_bedrock -o ip_guest
+    - for d in ip_shipped ip_guest; do
+        verilator --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module llrf_core_ip
+        $d/rtl/core/lint_waivers.vlt -F $d/llrf_core_ip.f || exit 1; done
+
 rtl_test:
   stage: test
   rules:
     - changes: *common
     - changes: *test_py
+    - changes: *regmap_py  # llrf_core_ip: uspas-llrf-core gen and its sample design
     - changes: *rtl
     - changes: *designs_shared  # axil_lb_bridge: llrf_core's source list (llrf_core.f)
   script:

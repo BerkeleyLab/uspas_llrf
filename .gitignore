@@ -73,8 +73,11 @@ designs/*/marble/obj_dir/
 designs/*/marble/Vmarble_zest_frame
 # source lists and lint/topsim inputs written by make (step 14b)
 designs/*/llrf_shell.f
+designs/*/llrf_core.f
 rtl/tests/llrf_core_lint/llrf_core.f
 rtl/tests/llrf_core_lint/llrf_shell.json
+# the IPs that rtl/tests/llrf_core_ip generates (uspas-llrf-core gen)
+rtl/tests/llrf_core_ip/ip_*/
 designs/lemp/interlock/interlock_wrapper.f
 platform/marble_zest/bsp/marble_bsp.f
 platform/marble_zest/soc/**/synth/system.f
@@ -89,3 +92,4 @@ designs/*/marble/topsim_console.log
 designs/*/marble/topsim_sv2v.v
 designs/*/marble/topsim32.dat
 # a design's SoC builds (soc_build*/) and the shared SoC's generated files
+/build/

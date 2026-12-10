@@ -1,5 +1,5 @@
 """pi_scalar.v (dsp_core's amplitude and phase PI controllers) against
-uspas_llrf.model.dsp.PIController, the model uspas_llrf.app.bode uses:
+uspas_llrf_core.model.dsp.PIController, the model uspas_llrf.app.bode uses:
 bit-accurate on every clock, and the impulse response in closed form, which
 checks LATENCY and C(z) = z**-LATENCY (Kp + Ki / (1 - z**-1)) / 2**EW."""
 import random
@@ -8,7 +8,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
-from uspas_llrf.model.dsp import PIController
+from uspas_llrf_core.model.dsp import PIController
 
 KW, EW = PIController.KW, PIController.EW
 SMAX, SMIN = (1 << KW - 1) - 1, -(1 << KW - 1)

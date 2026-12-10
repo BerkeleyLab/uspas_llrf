@@ -1,7 +1,7 @@
 from leep.raw import LEEPDevice
 from uspas_llrf import dsp_config, LLRFShell, DacDriveSel
 from uspas_llrf.app.bsp import MarbleDevInfo
-from uspas_llrf.model.slow_bridge import decode_slow_data, SlowData
+from uspas_llrf_core.model.slow_bridge import decode_slow_data, SlowData
 import numpy as np
 from scipy import signal
 import pandas as pd

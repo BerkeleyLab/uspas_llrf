@@ -3,9 +3,11 @@ import dataclasses
 import pprint
 import numpy as np
 import json
-from uspas_llrf import dsp_config, CICWaveRecorder, RX, TX, LLRFLoop
-from uspas_llrf import regmap
-from uspas_llrf.regmap import WaveTrigSel, DacDriveSel, InlkFaultMode  # noqa: F401
+from ..utils import dsp_config
+from .dsp import CICWaveRecorder, RX, TX
+from .llrf_dsp import LLRFLoop
+from .. import regmap
+from ..regmap import WaveTrigSel, DacDriveSel, InlkFaultMode  # noqa: F401
 
 
 class LLRFShell(LLRFLoop):
@@ -16,7 +18,7 @@ class LLRFShell(LLRFLoop):
         and interlock data streams are included with gain properties.
 
         A set of registers are created for initialization during booting:
-        the registers with an init value in uspas_llrf/regmap.py. Their
+        the registers with an init value in uspas_llrf_core/regmap.py. Their
         values are generated based on DSP configuration and checked against
         the register widths.
         A json file is generated and converted into C source files for actual

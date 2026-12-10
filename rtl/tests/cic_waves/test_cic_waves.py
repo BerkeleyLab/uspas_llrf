@@ -3,7 +3,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, FallingEdge, ClockCycles, First
 from uspas_llrf import dsp_config, wrap_phase, CICWaveRecorder, LocalBusMaster
-from uspas_llrf.model.slow_bridge import (
+from uspas_llrf_core.model.slow_bridge import (
     decode_slow_data, slow_data_n_words, SLOW_DATA_OFFSET)
 
 
@@ -138,7 +138,7 @@ class TB:
 
     async def read_slow_data(self):
         """Read the slow_bridge block through the local bus and decode it
-        with uspas_llrf.model.slow_bridge, the same decoder LLRFApp uses.
+        with uspas_llrf_core.model.slow_bridge, the same decoder LLRFApp uses.
         Mirrors the dsp_slow_data window (0x109??) in llrf_shell.v.
         """
         dut = self.dut

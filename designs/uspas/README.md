@@ -6,7 +6,7 @@ This directory contains the DSP configuration and static register mapping for th
 
 - **Frequency Configuration (`FSET`)**: `USPAS`
 - **`llrf_shell` Flavor**: **Baseline** (`rtl/core/llrf_shell.sv`, the base SV shell, the default `SHELL_SRC`; shared by `alsu`, `awa` and `pip-ii`)
-- **Readback windows**: declared in `uspas_llrf/regmap.py` (`base_blocks()`; 2k signal buffers, `0x800` stride)
+- **Readback windows**: declared in `uspas_llrf_core/regmap.py` (`base_blocks()`; 2k signal buffers, `0x800` stride)
 - **Testbench**: Uses unified cocotb runner `tb/llrf_shell/` based on `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell`.
 - **Board build**: `marble/` (`make -C designs/uspas/marble`), firmware in `marble/soc/`; chassis I/O in `marble/design_mid.vh`: the external trigger in on Marble PMOD1 [0], the shell's trigger out on [1].
 

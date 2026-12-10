@@ -6,7 +6,7 @@
 // in llrf_shell_pkg.sv; the register map types are generated separately
 // (designs/<d>/_gen/llrf_shell_regmap_pkg.sv). The configuration, the
 // channel counts and the raw ADC buffers, is generated with the register map
-// (_gen/llrf_core_cfg_pkg.sv, uspas_llrf/regmap.py).
+// (_gen/llrf_core_cfg_pkg.sv, uspas_llrf_core/regmap.py).
 package llrf_core_pkg;
     localparam int N_ADC = llrf_core_cfg_pkg::N_ADC;      // receive channels
     localparam int N_DRIVE = llrf_core_cfg_pkg::N_DRIVE;  // feedback loops
@@ -24,7 +24,7 @@ package llrf_core_pkg;
     // rvalid, prefill, addr, wdata); lb_clk and lb_rdata are separate ports
     typedef localbus_pkg::lb_req_t lb_req_t;
 
-    // wave_trig_sel encoding (uspas_llrf.regmap.WaveTrigSel)
+    // wave_trig_sel encoding (uspas_llrf_core.regmap.WaveTrigSel)
     localparam logic [2:0] WAVE_TRIG_INT    = 3'd0,  // internal trigger
                            WAVE_TRIG_EXT    = 3'd1,  // external trigger
                            WAVE_TRIG_SOFT   = 3'd2,  // software trigger
@@ -32,7 +32,7 @@ package llrf_core_pkg;
                            WAVE_TRIG_ALWAYS = 3'd4,  // internal trigger, cbuf continuous
                            WAVE_TRIG_MIXED  = 3'd5;  // external or software trigger
 
-    // Register configs of the blocks (plan §2.2): uspas_llrf/regmap.py puts
+    // Register configs of the blocks (plan §2.2): uspas_llrf_core/regmap.py puts
     // the registers of instance <inst> (Reg(inst=<inst>)) into the field
     // cfg_<domain>.<inst> of type <inst>_cfg_t, one member per register,
     // named without the '<inst>_' prefix (indexed: '<inst><n>_'). `// strobe`

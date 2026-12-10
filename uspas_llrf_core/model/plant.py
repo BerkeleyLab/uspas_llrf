@@ -1,4 +1,5 @@
-from uspas_llrf import LLRFLoop, cav_config
+from ..utils import cav_config
+from .llrf_dsp import LLRFLoop
 import numpy as np
 from scipy import signal
 import cocotb

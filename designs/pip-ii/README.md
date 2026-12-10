@@ -6,7 +6,7 @@ This directory contains the advanced DSP configuration and static register mappi
 
 - **Frequency Configuration (`FSET`)**: `AWA`
 - **`llrf_shell` Flavor**: **Baseline** (`rtl/core/llrf_shell.sv`, the default `SHELL_SRC`), with the pulse modulation of `loop_ctrl`
-- **Register map**: the base map in `uspas_llrf/regmap.py` (2k signal buffers, `0x800` stride)
+- **Register map**: the base map in `uspas_llrf_core/regmap.py` (2k signal buffers, `0x800` stride)
 - **Testbench**: Uses unified cocotb runner `tb/llrf_shell/` based on `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell`.
 - **Board build**: `marble/` (`make -C designs/pip-ii/marble`), firmware in `marble/soc/`; chassis I/O in `marble/design_mid.vh`: the external trigger in on Zest PMOD2 [1].
 

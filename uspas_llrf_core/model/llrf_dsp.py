@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 import numpy as np
-from uspas_llrf import dsp_config, to_signed, wrap_phase
-from uspas_llrf import LLRFModule, RX, TX
+from ..utils import dsp_config, to_signed, wrap_phase
+from .dsp import LLRFModule, RX, TX
 
 
 class LLRFLoop(LLRFModule):
