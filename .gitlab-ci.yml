@@ -176,7 +176,7 @@ sv_lint:
     - changes: *designs
   script:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
-    - make -C rtl/tests/llrf_core_lint  # llrf_core alone, core-only register map
+    - make -C rtl/tests/llrf_core_lint  # llrf_core alone, core-only register map; the front-ends
 
 rtl_test:
   stage: test
@@ -184,6 +184,7 @@ rtl_test:
     - changes: *common
     - changes: *test_py
     - changes: *rtl
+    - changes: *designs_shared  # axil_lb_bridge: llrf_core's source list (llrf_core.f)
   script:
     - make -C rtl/tests
 

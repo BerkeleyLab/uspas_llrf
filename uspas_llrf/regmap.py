@@ -18,12 +18,13 @@ Outputs, written by the command line below:
 - llrf_core_cfg_pkg.sv: the core's configuration, N_ADC, N_DRIVE and
   RAW_ADC_BUF, which llrf_core_pkg.sv imports;
 - llrf_shell_regmap_pkg.sv: cfg_<domain>_t and status_<domain>_t structs,
-  ADDR_* constants, MAP_SIG_BUF_AW and MAP_MOD_AW. The registers of a block
-  instance form one field of the block's config type, cfg_<domain>.<inst>
-  of type <inst>_cfg_t (llrf_core_pkg.sv, or llrf_shell_pkg.sv for the
-  shell's own blocks), or an array of them for indexed registers. Every
-  domain has its cfg_<domain>_t, a placeholder bit when it has no register,
-  so llrf_core's ports do not depend on the design;
+  ADDR_* constants, MAP_SIG_BUF_AW, MAP_MOD_AW and MAP_DSP_STATUS_ADDR
+  (slot 0 of the dsp status bank, axil_lb_bridge's prefill address). The
+  registers of a block instance form one field of the block's config type,
+  cfg_<domain>.<inst> of type <inst>_cfg_t (llrf_core_pkg.sv, or
+  llrf_shell_pkg.sv for the shell's own blocks), or an array of them for
+  indexed registers. Every domain has its cfg_<domain>_t, a placeholder bit
+  when it has no register, so llrf_core's ports do not depend on the design;
 - llrf_shell_regs.sv: register storage and decode, the readback mirror, the
   status banks, the write strobes of writable windows (modulation tables)
   and the readback mux over every window. Its ports are those of the full
@@ -61,6 +62,7 @@ SIG_BUF_AW = 11      # signal buffer depth 2^SIG_BUF_AW (D1); designs may overri
 SIG_BUF_BASE = 0x12000
 MOD_AW = 14          # modulation table depth 2^MOD_AW (loop_ctrl)
 MOD_BASE = 0x20000   # amplitude and phase tables of each loop (§1.1)
+DSP_STATUS_BASE = 0x20  # the dsp_clk status bank; a read of slot 0 prefills it (axil_lb_bridge)
 CBUF_BASE = 0x30000
 DESIGNS_DIR = Path(__file__).resolve().parents[1] / 'designs'
 
@@ -294,7 +296,7 @@ def base_status():
            ('trig_count', 32, False), ('fast_permit_out', 1, False), ('drive_permit_in', 1, False),
            ('slow_permit_in', 1, False), ('evg_permit_out', 1, False), ('hpa_permit_out', 1, False),
            ('drive_permit_out', 1, False)]
-    status += [Status(name, w, 0x20 + ix, domain='dsp', signed=s) for ix, (name, w, s) in enumerate(dsp)]
+    status += [Status(name, w, DSP_STATUS_BASE + ix, domain='dsp', signed=s) for ix, (name, w, s) in enumerate(dsp)]
     return status
 
 
@@ -497,6 +499,8 @@ def pkg_sv(m, source):
     out.append(f"    localparam int MIRROR_WIDTH = {mirror_aw};\n")
     out.append(f"    localparam int MAP_SIG_BUF_AW = {m.sig_buf_aw};  // signal buffer windows\n")
     out.append(f"    localparam int MAP_MOD_AW = {MOD_AW};  // modulation table windows\n")
+    out.append(f"    localparam logic [{LB_HI}:0] MAP_DSP_STATUS_ADDR = 18'h{DSP_STATUS_BASE:05x};"
+               "  // dsp status bank, slot 0\n")
     for r in m.regs:
         out.append(f"    localparam logic [{LB_HI}:0] ADDR_{r.name.upper()} = 18'h{addr[r.name]:05x};\n")
     for b in m.blocks:

@@ -61,6 +61,13 @@ $(MODULE).json: $(GEN_DIR)/$(MODULE).json
 $(MODULE).f: $(SV_SRC) $(LIB_SRC)
 	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $^) > $@
 
+# llrf_core alone: its SV sources without the shell, the Zest chains or the
+# design's I/O types (rtl/tests/llrf_core_lint lints it with the core-only
+# map; the AXI4-Lite bridge test, rtl/tests/axil_lb_bridge, compiles its list)
+CORE_SRC = $(filter-out $(SHELL_SRC) $(DESIGN_PKG) %/rx_chain.sv %/tx_chain.sv, $(SV_SRC))
+llrf_core.f: $(CORE_SRC) $(LIB_SRC)
+	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $^) > $@
+
 # lint of the SystemVerilog sources with Verilator: any warning fails, width
 # warnings included (the cocotb TBs build with -Wno-width, which only the
 # Verilog library needs; its warnings are waived in lint_waivers.vlt).
@@ -85,5 +92,5 @@ $(MODULE)_init_regs.json: $(INIT_REGS_DEP)
 
 # the CDC check of the shell: rtl/tests/llrf_shell_cdc (DESIGN=<d>)
 
-CLEAN += $(MODULE).f $(MODULE).json $(MODULE)_init_regs.json cordicg_b22.v
+CLEAN += $(MODULE).f llrf_core.f $(MODULE).json $(MODULE)_init_regs.json cordicg_b22.v
 CLEAN_DIRS += $(GEN_DIR)
