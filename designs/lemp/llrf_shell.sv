@@ -7,7 +7,7 @@
 // EVR trigger (accelerate or standby, after its mode delay); wave_trig
 // restarts the four PMOD triggers and re-arms the DAC permit latch. Also
 // the per-loop phase shift and SSSB control. Registers, status words and readback
-// windows: uspas_llrf/regmap.py with designs/lemp/design.py.
+// windows: uspas_llrf_core/regmap.py with designs/lemp/design.py.
 module llrf_shell
     import llrf_core_pkg::*;
     import llrf_shell_pkg::*;

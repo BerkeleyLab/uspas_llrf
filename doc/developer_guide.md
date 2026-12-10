@@ -25,14 +25,48 @@ Required system & FPGA tools:
 
 ### 1. Python & Linting
 ```bash
-# Install package in editable mode
-.venv/bin/python -m pip install -e .
+# Install the two packages in editable mode: uspas_llrf_core (the repository
+# root: register map, model, RTL, IP generator) and uspas_llrf (app/: the app,
+# hardware tools, the Marble shell testbench)
+.venv/bin/python -m pip install -e . -e app
 
 # Run pytest
 .venv/bin/pytest
 
 # Code style checking (per CI)
-flake8 uspas_llrf rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
+flake8 uspas_llrf_core app rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py \
+    platform/marble_zest/soc/llrf/localbus_address_map.py setup.py
+```
+
+### 1a. The Core for a Guest (`uspas-llrf-core gen`)
+A guest (another platform, such as pynq_llrf) installs only the core and
+generates an IP directory from a register-map configuration. Without
+`--bedrock` the command uses the bedrock files shipped in the wheel (from an
+editable install: `submodules/bedrock`).
+```bash
+# The wheel (a wheel only: the RTL and bedrock's files go in by setup.py's
+# build hook, which an sdist would not carry); a guest pip-installs it
+python -m build --wheel -o dist .
+
+# An IP: llrf_core with the core-only map, an AXI4-Lite register bus,
+# AXI-Stream I/O (2 samples per beat in, 4 out), 2 receive channels
+uspas-llrf-core gen --design core_only --bus axil --io axis --n-in 2 -o llrf_core_ip
+# Other choices: --design <design.py | base | a repository design>, --bus lb
+# (the localbus segment), --io plain (baseband I/Q), --bedrock <the guest's
+# checkout> (its files are copied; those that differ from the shipped ones are listed)
+
+# The directory: rtl/ and bedrock/ (copies), cordicg_b22.v, gen/ (the register
+# map's packages, register file and llrf_shell.json with a __metadata__ entry),
+# llrf_core_ip.v (Verilog-2001 top over rtl/core/llrf_core_flat.sv, for a block
+# design's module reference), llrf_core_ip.f, llrf_core_ip.core (FuseSoC) and
+# llrf_regs_addr.h. Lint it from its own list (-F: paths relative to the list):
+verilator --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module llrf_core_ip \
+    llrf_core_ip/rtl/core/lint_waivers.vlt -F llrf_core_ip/llrf_core_ip.f
+
+# In this repository: the generated IP linted (both bus and I/O choices) and
+# simulated at its ports (CI job rtl_test); the wheel built, installed in a new
+# venv and its IPs linted outside the checkout (CI job core_wheel)
+make -C rtl/tests/llrf_core_ip
 ```
 
 ### 2. LLRF DSP Verification & Cocotb Simulation
@@ -40,7 +74,7 @@ The DSP testbenches use cocotb with Verilator (default) or Icarus Verilog.
 
 ```bash
 # Run the RTL unit tests (ddc, dds, sin_dds, duc, pi_scalar, pulse_gen, loop_ctrl, rx_chain, cic_waves,
-# axis_averager, axis_interpolator, axil_lb_bridge)
+# axis_averager, axis_interpolator, axil_lb_bridge, llrf_core_ip)
 make -C rtl/tests
 
 # Run one suite (rtl/tests/<suite>)
@@ -55,14 +89,14 @@ make -C examples/llrf_loop
 # warning fails, width warnings included. The Verilog library is waived in
 # rtl/core/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
 make -C designs/uspas lint
-# llrf_core alone with a core-only register map (rtl/tests/llrf_core_lint/design.py),
+# llrf_core alone with a core-only register map (uspas_llrf_core/designs/core_only.py),
 # and the front-ends (AXI4-Lite bridge, AXI-Stream adapters) alone
 make -C rtl/tests/llrf_core_lint
 # The AXI4-Lite bridge on llrf_core's register file (that map), with cocotbext-axi
 make -C rtl/tests/axil_lb_bridge
 
 # A design's shell: its source list (llrf_shell.f) and register map (llrf_shell.json),
-# generated from uspas_llrf/regmap.py and the design's design.py
+# generated from uspas_llrf_core/regmap.py and the design's design.py
 make -C designs/uspas
 # Or every design at once
 make -C designs
@@ -187,13 +221,24 @@ This repository contains the digital Low-Level RF (LLRF) firmware/gateware suite
 ```
 uspas_llrf/
 ├── submodules/bedrock/        # LBNL Bedrock gateware library (localbus, CORDIC, badger Ethernet, RISC-V PicoRV32)
-├── uspas_llrf/                # Python package
-│   ├── model/                 # DSP and shell models (dsp.py, llrf_dsp.py: LLRFLoop, llrf_shell.py, plant.py, pulse_modulator.py, slow_bridge.py), used in cocotb and the app
-│   ├── app/                   # LLRFApp (app.py), the Dash GUI (dash.py), BSP readout (bsp.py)
-│   ├── tools/                 # Hardware utilities: system_test.py, marble_console.py, ci_bitfiles.py (CI bitstreams), RF synth and EVG control
+├── pyproject.toml             # Python distribution uspas_llrf_core (step 19d): numpy and scipy; extras [test], [dev]
+├── setup.py                   # Wheel build hook: copies the manifest's RTL and bedrock files into the package
+├── uspas_llrf_core/           # The portable core's Python package (lazy imports: no cost until used)
 │   ├── regmap.py, regdecl.py  # The shell's register map (the one source of register facts) and the declaration machinery
-│   ├── tests/                 # Unified testbench classes (test_llrf_shell.py: TB_llrf_shell)
+│   ├── model/                 # DSP and shell models (dsp.py, llrf_dsp.py: LLRFLoop, llrf_shell.py, plant.py, pulse_modulator.py, slow_bridge.py, axis.py), used in cocotb and the app
+│   ├── utils.py               # dsp_config, cav_config and numeric helpers (wrap_phase, clip_int, to_signed)
+│   ├── sources.py             # The core's file manifest: what the wheel ships and `gen` copies, in compile order
+│   ├── gen.py, __main__.py    # `uspas-llrf-core gen`: an IP directory for a guest (llrf_core_ip.v, .f, .core, gen/, C header)
+│   ├── c_header.py            # C header of a register map's addresses (also the SoC build's localbus_address_map.py)
+│   ├── designs/               # Sample register-map configurations for gen (core_only.py: the core-only map)
+│   ├── tests/                 # Repository tests: register map, generator, manifest (test_regmap, test_gen, test_sources)
 │   └── settings.json          # Pre-defined facility LLRF DSP configuration parameters
+├── app/                       # Python distribution uspas_llrf (not published), on uspas_llrf_core
+│   └── uspas_llrf/            # The app package; re-exports the core's names (from uspas_llrf import LLRFShell)
+│       ├── app/               # LLRFApp (app.py), the Dash GUI (dash.py), BSP readout (bsp.py)
+│       ├── tools/             # Hardware utilities: system_test.py, marble_console.py, ci_bitfiles.py (CI bitstreams), RF synth and EVG control
+│       ├── tests/             # Unified testbench classes (test_llrf_shell.py: TB_llrf_shell)
+│       └── utils.py           # Analysis and plotting helpers for the notebooks (calc_ps, plot_*, fit_sine)
 ├── designs/                   # Facility designs: shell selection (SHELL_SRC), register map extensions, testbenches
 │   ├── rules.mk               # Make rules shared by the designs (register file generation, source list, shell lint)
 │   ├── README.md              # Detailed overview of design variants, frequency configuration matrix, chassis I/O
@@ -223,12 +268,12 @@ uspas_llrf/
 3. **Control Interface**: Registers and circular buffers are memory-mapped through LBNL Local Bus and exposed over Ethernet UDP using LBNL Packet Badger and the `leep` Python library/CLI.
 4. **Facility Configurations & Entry Key**:
    - The top-level entry key for synthesis and build configuration is `DESIGN` (`uspas`, `alsu`, `lemp`, `awa`, `pip-ii`).
-   - `DESIGN` automatically maps to `FSET` (`USPAS`, `ALSU`, `LEMP`, `AWA`) in `settings.mk` and `uspas_llrf/settings.json`.
+   - `DESIGN` automatically maps to `FSET` (`USPAS`, `ALSU`, `LEMP`, `AWA`) in `settings.mk` and `uspas_llrf_core/settings.json`.
 5. **LLRF Shell**:
-   - Every design but LEMP uses the base SystemVerilog shell `rtl/core/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `rtl/core/` and `rtl/frontend/` (`rx_chain`, `diag`, `loops` with the amplitude and phase modulation tables and the sinusoid, `tx_chain`) and the register file generated from `uspas_llrf/regmap.py` (a design's `design.py` may extend it, and selects the platform blocks its shell has, `PLATFORM`, and the raw ADC buffers, `RAW_ADC_BUF`; LEMP sets 1k signal buffers and has no `timing_core`). The build also generates the core's configuration package, `_gen/llrf_core_cfg_pkg.sv` (channel counts, raw ADC buffers), which `llrf_core_pkg.sv` imports; the unit tests generate it from the base map (`rtl/tests/core_cfg.mk`).
+   - Every design but LEMP uses the base SystemVerilog shell `rtl/core/llrf_shell.sv` (the default `SHELL_SRC` in `designs/rules.mk`; LEMP sets its own in its Makefile): shared blocks in `rtl/core/` and `rtl/frontend/` (`rx_chain`, `diag`, `loops` with the amplitude and phase modulation tables and the sinusoid, `tx_chain`) and the register file generated from `uspas_llrf_core/regmap.py` (a design's `design.py` may extend it, and selects the platform blocks its shell has, `PLATFORM`, and the raw ADC buffers, `RAW_ADC_BUF`; LEMP sets 1k signal buffers and has no `timing_core`). The build also generates the core's configuration package, `_gen/llrf_core_cfg_pkg.sv` (channel counts, raw ADC buffers), which `llrf_core_pkg.sv` imports; the unit tests generate it from the base map (`rtl/tests/core_cfg.mk`).
    - The shell's ports are typed (`localbus_pkg`, `llrf_core_pkg`, `llrf_shell_pkg`); a design's own I/O goes through `design_in`/`design_out`, typed by its `design_pkg` (ALSU: the external permits and ARC detectors; LEMP: interlock, SSSB, PMOD triggers, EVR events).
    - A design's chassis I/O (the external trigger pin, PMOD outputs) is in `designs/<design>/marble/design_mid.vh`; see `designs/README.md`, Chassis I/O.
    - Unified cocotb testbench `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell` verifies all designs in `designs/<design>/tb/llrf_shell/`, including the shell-level pulse modulation test.
    - Roadmap (`doc/llrf_shell_unification_plan.md`): step 19, the portable LLRF core (`rtl/` and the register map as a package other platforms, such as RFSoC, install).
-   - Front-ends for such a guest (step 19c): `rtl/localbus/axil_lb_bridge.sv` puts the core's localbus segment behind AXI4-Lite. It holds each read for the read delay of 3, spaces writes 8 `lb_clk` cycles apart for the clock-domain copies, and before a read of the dsp status bank's slot 0 (`evr_live_ts_lo`, `MAP_DSP_STATUS_ADDR`) it prefills the bank, so software reads slot 0 first to take a consistent snapshot of the bank. `rtl/dsp/axis_averager.sv` and `axis_interpolator.sv` turn several samples per AXI-Stream beat into the core's one per clock and back (I/Q interleaved); `uspas_llrf/model/axis.py` models them bit for bit.
+   - Front-ends for such a guest (step 19c): `rtl/localbus/axil_lb_bridge.sv` puts the core's localbus segment behind AXI4-Lite. It holds each read for the read delay of 3, spaces writes 8 `lb_clk` cycles apart for the clock-domain copies, and before a read of the dsp status bank's slot 0 (`evr_live_ts_lo`, `MAP_DSP_STATUS_ADDR`) it prefills the bank, so software reads slot 0 first to take a consistent snapshot of the bank. `rtl/dsp/axis_averager.sv` and `axis_interpolator.sv` turn several samples per AXI-Stream beat into the core's one per clock and back (I/Q interleaved); `uspas_llrf_core/model/axis.py` models them bit for bit.
 6. **Analog Frontend TX Spectral Flip**: Supports `tx_afe_spectral_flip` XORed with `duc_spectral_flip` for hardware RF mixing polarity compensation.

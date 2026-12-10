@@ -1,8 +1,8 @@
 # Common build rules and variables for LLRF DSP and Design modules
 MODULE     = llrf_shell
 GEN_DIR    = _gen
-REGMAP_PY  = $(USPAS_LLRF_DIR)/regmap.py
-DESIGN_PY  = $(wildcard design.py)
+REGMAP_PY  = $(USPAS_LLRF_CORE_DIR)/regmap.py
+DESIGN_PY ?= $(wildcard design.py)
 # the design shell (SystemVerilog): shared blocks, generated register file.
 # The default is the base shell, rtl/core/llrf_shell.sv; a design with its own
 # shell (lemp) sets SHELL_SRC = llrf_shell.sv before including this file
@@ -35,7 +35,7 @@ cordicg_b22.v:
 	$(PYTHON) $(CORDIC_DIR)/cordicgx.py 22 $@
 
 # rw registers, status words and readback mux, and the whole JSON
-# (uspas_llrf/regmap.py, extended by design.py)
+# (uspas_llrf_core/regmap.py, extended by design.py)
 # the design's I/O types (design_in_t, design_out_t): the base shell's, or the
 # design's own with its shell (lemp sets DESIGN_PKG = design_pkg.sv)
 DESIGN_PKG ?= $(RTL_CORE_DIR)/design_pkg.sv
@@ -47,7 +47,7 @@ SV_SRC += $(addprefix $(RTL_CORE_DIR)/, cic_waves.sv diag.sv loops.sv)
 SV_SRC += $(DESIGN_SV_SRC) $(GEN_DIR)/llrf_shell_regs.sv $(RTL_CORE_DIR)/llrf_core.sv $(SHELL_SRC)
 
 GEN_SRC = $(addprefix $(GEN_DIR)/, llrf_core_cfg_pkg.sv $(MODULE)_regmap_pkg.sv $(MODULE)_regs.sv $(MODULE).json)
-$(GEN_SRC) &: $(REGMAP_PY) $(USPAS_LLRF_DIR)/regdecl.py $(DESIGN_PY)
+$(GEN_SRC) &: $(REGMAP_PY) $(USPAS_LLRF_CORE_DIR)/regdecl.py $(DESIGN_PY)
 	$(PYTHON) $(REGMAP_PY) $(addprefix -d ,$(DESIGN_PY)) -o $(GEN_DIR)
 
 $(MODULE).json: $(GEN_DIR)/$(MODULE).json
@@ -86,9 +86,9 @@ lint: $(LINT_SRC) $(LIB_SRC)
 # boot-time register values: the design directory sets the FSET and the
 # register map, whatever DESIGN is in the environment
 THIS_DESIGN := $(notdir $(CURDIR))
-INIT_REGS_DEP = $(wildcard $(USPAS_LLRF_DIR)/*.py $(USPAS_LLRF_DIR)/model/*.py) $(USPAS_LLRF_DIR)/settings.json $(DESIGN_PY)
+INIT_REGS_DEP = $(wildcard $(USPAS_LLRF_CORE_DIR)/*.py $(USPAS_LLRF_CORE_DIR)/model/*.py) $(USPAS_LLRF_CORE_DIR)/settings.json $(DESIGN_PY)
 $(MODULE)_init_regs.json: $(INIT_REGS_DEP)
-	$(PYTHON) $(USPAS_LLRF_DIR)/model/llrf_shell.py -c $(FSET_$(THIS_DESIGN)) -d $(THIS_DESIGN) --write-init-reg $@
+	$(PYTHON) -m uspas_llrf_core.model.llrf_shell -c $(FSET_$(THIS_DESIGN)) -d $(THIS_DESIGN) --write-init-reg $@
 
 # the CDC check of the shell: rtl/tests/llrf_shell_cdc (DESIGN=<d>)
 

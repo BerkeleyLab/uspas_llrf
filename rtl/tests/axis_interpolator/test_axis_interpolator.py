@@ -1,4 +1,4 @@
-"""axis_interpolator.sv against uspas_llrf.model.axis.AxisInterpolator:
+"""axis_interpolator.sv against uspas_llrf_core.model.axis.AxisInterpolator:
 bit-accurate on every clock with random input and reset, plus the gain, the
 latency of a step, the I/Q order of the slots and tvalid/tready."""
 import random
@@ -7,7 +7,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
-from uspas_llrf.model.axis import AxisInterpolator
+from uspas_llrf_core.model.axis import AxisInterpolator
 
 IN_DW, SAMP_DW = 18, 16
 IMAX, IMIN = (1 << IN_DW - 1) - 1, -(1 << IN_DW - 1)

@@ -6,7 +6,7 @@ This directory contains the DSP configuration and static register mapping for th
 
 - **Frequency Configuration (`FSET`)**: `ALSU`
 - **`llrf_shell` Flavor**: **Baseline** (`rtl/core/llrf_shell.sv`, the default `SHELL_SRC`)
-- **Register map**: the base map in `uspas_llrf/regmap.py`
+- **Register map**: the base map in `uspas_llrf_core/regmap.py`
 - **Testbench**: Uses unified cocotb runner `tb/llrf_shell/` based on `uspas_llrf.tests.test_llrf_shell.TB_llrf_shell`.
 - **Board build**: `marble/` (`make -C designs/alsu/marble`), firmware in `marble/soc/`; chassis I/O in `marble/design_mid.vh`: the external permits (FO board, PMOD2) and the ARC detectors (PMOD1) as its design I/O (`design_pkg.sv`), the Modbus UART on Zest PMOD1; no external trigger pin.
 

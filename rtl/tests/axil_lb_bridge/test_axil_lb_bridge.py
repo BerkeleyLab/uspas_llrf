@@ -1,5 +1,5 @@
 """axil_lb_bridge.sv on llrf_core's register file (core-only map,
-rtl/tests/llrf_core_lint/design.py), driven by cocotbext-axi's AXI4-Lite
+uspas_llrf_core/designs/core_only.py), driven by cocotbext-axi's AXI4-Lite
 master: every register written and read back, the dsp status bank's
 multi-word snapshot consistent, back-to-back and concurrent transactions,
 partial strobes, unmapped addresses. Throughout, monitors on the segment
@@ -16,11 +16,12 @@ from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, Combine, ReadOnly, RisingEdge, Timer
 from cocotbext.axi import AxiLiteBus, AxiLiteMaster, AxiResp
 
-from uspas_llrf.regmap import DSP_STATUS_BASE, load_map
+from uspas_llrf_core import designs
+from uspas_llrf_core.regmap import DSP_STATUS_BASE, load_map
 
 CORE_DIR = Path(__file__).resolve().parent.parent / 'llrf_core_lint'
 REGS = json.loads((CORE_DIR / 'llrf_shell.json').read_text())
-MAP = {r.name: r for r in load_map(str(CORE_DIR / 'design.py')).regs}
+MAP = {r.name: r for r in load_map(str(Path(designs.__file__).parent / 'core_only.py')).regs}
 READ_DELAY, WRITE_GAP, PREFILL_WAIT = 3, 8, 32  # the bridge's defaults
 TS_STEP = (1 << 26) + 1  # the timestamp's low word wraps every 64 dsp clocks
 UPPER = 0x8000_0000      # an address bit above the segment: not decoded

@@ -9,13 +9,14 @@ This repository holds the firmware for USPAS 2023 LLRF course, on the [Marble](h
 | [rtl/](rtl) | Portable RTL: the LLRF shell and its blocks (`core/`), DSP primitives (`dsp/`), the IF front end (`frontend/`), localbus (`localbus/`), and their unit tests (`tests/`) |
 | [designs/](designs/README.md) | One directory per design: its register map extensions and shell testbench, its Marble+Zest build (`marble/`) and firmware (`marble/soc/`) |
 | [platform/marble_zest/](platform/marble_zest) | The shared Marble+Zest board level: top-level RTL and rules (`synth/`, `lint/`, `topsim/`, `hw/`), board support (`bsp/`), the PicoRV32 SoC and its firmware (`soc/`) |
-| [uspas_llrf/](uspas_llrf/README.md) | Python: the register map (`regmap.py`), DSP and shell models, the application and dashboard, hardware tools |
+| [uspas_llrf_core/](uspas_llrf_core/) | Python, the portable core (`pip install uspas_llrf_core`): the register map (`regmap.py`), the DSP and shell models, the IP generator (`uspas-llrf-core gen`) |
+| [app/uspas_llrf/](app/uspas_llrf/README.md) | Python: the application and dashboard, hardware tools, the Marble shell testbench |
 | [examples/](examples) | Teaching examples (USPAS): one IF channel through the loop (`llrf_loop/`), a BPM (`bpm/`) |
 | [doc/](doc/README.md) | System design and DSP documentation, the [developer's guide](doc/developer_guide.md), demo notebooks |
 
 ## Global DSP frequency settings
 
-Each design (`DESIGN`) runs with one of the frequency sets (`FSET`) below (`pip-ii` uses `AWA`). [settings.mk](settings.mk) maps `DESIGN` to `FSET` and sets the DSP clock; [uspas_llrf/settings.json](uspas_llrf/settings.json) holds the DSP and cavity parameters of each `FSET`. The designs, their shells and chassis I/O are described in [designs/README.md](designs/README.md).
+Each design (`DESIGN`) runs with one of the frequency sets (`FSET`) below (`pip-ii` uses `AWA`). [settings.mk](settings.mk) maps `DESIGN` to `FSET` and sets the DSP clock; [uspas_llrf_core/settings.json](uspas_llrf_core/settings.json) holds the DSP and cavity parameters of each `FSET`. The designs, their shells and chassis I/O are described in [designs/README.md](designs/README.md).
 
 ### LBNL ALSU settings
 
@@ -107,7 +108,7 @@ The Zest reference clock is LO. -->
 See [doc/README.md](doc/README.md). Run the RTL unit tests and the teaching examples:
 
 ```bash
-pip install -e .
+pip install -e . -e app  # the core (repository root) and the app
 make -C rtl/tests
 make -C examples
 # a design's shell testbench (uspas, alsu, lemp, awa, pip-ii)
@@ -140,7 +141,7 @@ After programming the bitstream file, Marble should be reachable by pinging its 
 A web based dashboard is available to show its dashboard:
 
 ```bash
-pip install -e .
+pip install -e . -e app
 python -m uspas_llrf.app.dash --addr 192.168.19.42:803
 ```
 The configuration (USPAS, ALSU, LEMP or AWA) comes from the bitstream the board runs (its `descript`).

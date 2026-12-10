@@ -1,4 +1,4 @@
-"""axis_averager.sv against uspas_llrf.model.axis.AxisAverager: bit-accurate
+"""axis_averager.sv against uspas_llrf_core.model.axis.AxisAverager: bit-accurate
 on every clock with random samples and tvalid gaps, plus the gain at full
 scale, the latency and the sample order of a beat."""
 import random
@@ -7,7 +7,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
-from uspas_llrf.model.axis import AxisAverager
+from uspas_llrf_core.model.axis import AxisAverager
 
 SAMP_DW, OUT_DW = 16, 18
 SMAX, SMIN = (1 << SAMP_DW - 1) - 1, -(1 << SAMP_DW - 1)

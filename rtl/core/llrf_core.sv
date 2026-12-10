@@ -6,7 +6,7 @@
 // takes baseband I/Q per receive channel and gives the drive I/Q per loop;
 // the platform supplies the signal chains (Zest: rx_chain, tx_chain), the
 // EVR receiver and the design hooks (llrf_shell.sv). Registers, status words
-// and readback windows: uspas_llrf/regmap.py.
+// and readback windows: uspas_llrf_core/regmap.py.
 module llrf_core
     import llrf_core_pkg::*;
     import llrf_shell_regmap_pkg::*;

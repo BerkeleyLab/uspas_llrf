@@ -1,46 +1,58 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+# uspas_llrf_core: the portable LLRF core (plan §2.10, step 19d): the
+# register-map generator, the model and the RTL, for a guest that installs it
+# with pip. The app (Dash, LEEP, hardware tools) is app/pyproject.toml; a
+# development checkout installs both: pip install -e . -e app
 [project]
-name = "uspas_llrf"
+name = "uspas_llrf_core"
 version = "0.1.0"
 authors = [
   {name = "Qiang Du", email = "QDu@lbl.gov"},
   {name = "Lawrence Doolittle", email = "LRDoolittle@lbl.gov"},
   {name = "Shreeharshini Murthy", email = "SDMurthy@lbl.gov"}
 ]
-description = "Digital LLRF Firmware Suite for USPAS"
+description = "Portable LLRF core: RTL, register-map generator and model"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "cocotb==2.0.1",
-    "cocotb-bus==0.3.0",
-    "cocotbext-axi==0.1.28",
     "numpy>=2.2.4",
-    "pandas>=3.0.0",
-    "pyserial>=3.5",
     "scipy>=1.15.3",
-    "pytest==9.0.2",
-    "leep>=1.0.0",
-    "pymodbus>=3.13.0",
-    "tomli==2.4.1",
-    "flake8",
-    "Flake8-pyproject",
-    "dash"
 ]
 license = "LicenseRef-Government-Use"
 license-files = ["LICEN[CS]E*"]
+
+[project.optional-dependencies]
+test = [
+    "cocotb==2.0.1",
+    "cocotb-bus==0.3.0",
+    "cocotbext-axi==0.1.28",
+    "pytest==9.0.2",
+]
+dev = [
+    "flake8",
+    "Flake8-pyproject",
+]
+
+[project.scripts]
+uspas-llrf-core = "uspas_llrf_core.__main__:main"
 
 [project.urls]
 Homepage = "https://gitlab.lbl.gov/uspas-llrf/uspas_llrf"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["uspas_llrf"]
+include = ["uspas_llrf_core*"]
+exclude = ["uspas_llrf_core.tests*"]  # repo tests: they read designs/
+
+# the RTL and bedrock's files go into the wheel by setup.py's build hook
+[tool.setuptools.package-data]
+uspas_llrf_core = ["settings.json"]
 
 [tool.pytest.ini_options]
-testpaths = ["uspas_llrf"]
+testpaths = ["uspas_llrf_core", "app/uspas_llrf"]
 norecursedirs = ["submodules", ".venv", "_autogen", "_dep"]
 
 [tool.flake8]

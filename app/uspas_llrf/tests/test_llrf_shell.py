@@ -2,7 +2,7 @@ from uspas_llrf import (LLRFShell, DacDriveSel, LocalbusAppMaster, DDS,
                         InlkFaultMode, wrap_phase, clip_int, dsp_config,
                         PulseModulator, WaveTrigSel, gen_mod_tables)
 from pathlib import Path
-from uspas_llrf.model.slow_bridge import decode_slow_data, slow_data_n_words, SLOW_DATA_OFFSET
+from uspas_llrf_core.model.slow_bridge import decode_slow_data, slow_data_n_words, SLOW_DATA_OFFSET
 import cocotb
 import random
 from cocotb.clock import Clock

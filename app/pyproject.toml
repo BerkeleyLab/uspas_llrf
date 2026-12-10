@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# uspas_llrf: the LLRF application (Dash, LEEP), the hardware tools, the
+# Marble shell testbench and the notebooks' helpers, on uspas_llrf_core (the
+# repository root). Not published; a checkout installs both:
+# pip install -e . -e app
+[project]
+name = "uspas_llrf"
+version = "0.1.0"
+authors = [
+  {name = "Qiang Du", email = "QDu@lbl.gov"},
+  {name = "Lawrence Doolittle", email = "LRDoolittle@lbl.gov"},
+  {name = "Shreeharshini Murthy", email = "SDMurthy@lbl.gov"}
+]
+description = "Digital LLRF Firmware Suite for USPAS: application, tools and testbenches"
+readme = "uspas_llrf/README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "uspas_llrf_core[test,dev]",
+    "pandas>=3.0.0",
+    "pyserial>=3.5",
+    "leep>=1.0.0",
+    "pymodbus>=3.13.0",
+    "tomli==2.4.1",
+    "matplotlib",
+    "dash",
+]
+license = "LicenseRef-Government-Use"
+
+[project.urls]
+Homepage = "https://gitlab.lbl.gov/uspas-llrf/uspas_llrf"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["uspas_llrf*"]

@@ -3,7 +3,6 @@ step-1 baselines, the ALSU Modbus map, the boot-time registers of the model,
 the allocator, the SoC address-map header script, the block config
 structs and the map's selection (platform blocks, raw ADC buffers)."""
 import dataclasses
-import importlib.util
 import json
 import re
 import shutil
@@ -13,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from uspas_llrf import regmap
+from uspas_llrf_core import c_header, regmap
 
 try:
     import tomllib
@@ -90,7 +89,8 @@ def test_init_registers(design):
     """The boot-time registers come from the design's register map, and every
     value the model derives from the design's FSET fits its register (the
     LLRFInitRegisters assignments check it)."""
-    from uspas_llrf import dsp_config, LLRFShell
+    from uspas_llrf_core.model.llrf_shell import LLRFShell
+    from uspas_llrf_core.utils import dsp_config
     model = LLRFShell(dsp_config[design_fset(design)], design=design)
     boot = [r.name for r in model.regs if r.init is not None]
     assert list(dataclasses.asdict(model.init_regs)) == boot
@@ -128,23 +128,18 @@ def test_allocation(design):
         used |= span
 
 
-def load_header_script():
-    path = TOP / 'platform' / 'marble_zest' / 'soc' / 'llrf' / 'localbus_address_map.py'
-    spec = importlib.util.spec_from_file_location('localbus_address_map', path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def test_address_header():
-    lam = load_header_script()
+    """c_header.py (platform/marble_zest/soc/llrf/localbus_address_map.py's
+    command line, and uspas-llrf-core gen)."""
+    lam = c_header
     regmap_ = {'mon_phs': {'base_addr': '0x10a10', 'addr_width': 4, 'access': 'r', 'data_width': 17},
                'big_buf': {'base_addr': 0x12000, 'addr_width': 12, 'access': 'r', 'data_width': 16},
-               'dsp_tag': {'base_addr': 0x11035, 'addr_width': 0, 'access': 'rw', 'data_width': 8}}
+               'dsp_tag': {'base_addr': 0x11035, 'addr_width': 0, 'access': 'rw', 'data_width': 8},
+               '__metadata__': {'version': '0'}}
     names = {name: addr for name, addr, _ in lam.address_defines(regmap_)}
     assert names['MON_PHS'] == names['MON_PHS_0'] == 0x10a10 and names['MON_PHS_15'] == 0x10a1f
     assert names['BIG_BUF'] == 0x12000 and 'BIG_BUF_0' not in names
-    assert names['DSP_TAG'] == 0x11035
+    assert names['DSP_TAG'] == 0x11035 and len(names) == 19  # no __metadata__
     with pytest.raises(ValueError, match='duplicate'):
         lam.address_defines({**regmap_, 'mon_phs_0': regmap_['dsp_tag']})
     with pytest.raises(ValueError, match='outside'):
@@ -280,7 +275,7 @@ def test_wave_trig_encoding():
 
 # --- the map's selection (plan step 19b): platform blocks, raw ADC buffers
 
-CORE_ONLY = TOP / 'rtl' / 'tests' / 'llrf_core_lint' / 'design.py'
+CORE_ONLY = TOP / 'uspas_llrf_core' / 'designs' / 'core_only.py'
 
 
 def map_names(m):
@@ -301,8 +296,8 @@ def test_platform_blocks():
 
 
 def test_core_only_map():
-    """The core-only map (rtl/tests/llrf_core_lint/design.py, which make lint
-    there checks with llrf_core): no platform register or status word, no raw
+    """The core-only map (designs/core_only.py, which rtl/tests/llrf_core_lint
+    checks with llrf_core): no platform register or status word, no raw
     ADC buffer and their ready bits, the I/Q buffers from SIG_BUF_BASE, the
     base map's other names unchanged. The register file keeps the raw
     buffers' ports, unused, and the dac and evr configs are placeholders."""

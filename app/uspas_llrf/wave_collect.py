@@ -19,7 +19,7 @@ Typical usage examples:
 import numpy
 from datetime import datetime
 import leep
-from uspas_llrf.model.slow_bridge import decode_slow_data
+from uspas_llrf_core.model.slow_bridge import decode_slow_data
 
 
 def wave_collect_run(dev, count, filewritepath=None):
@@ -48,7 +48,7 @@ def wave_collect_run(dev, count, filewritepath=None):
 
 def interpret_slow_data(slw_d):
     """Decode slow data words that start at cbuf_stat1 (dsp_slow_data[17:])
-    with uspas_llrf.model.slow_bridge.decode_slow_data. Returns
+    with uspas_llrf_core.model.slow_bridge.decode_slow_data. Returns
     (cbuf_stat1, cbuf_stat2, cbuf_count, tag, tag_old, mins, maxs,
      pulse_id, ticks, fw_ts): pulse_id and ticks are the EVR timestamp's
     seconds (360 Hz pulse ID) and ticks, fw_ts the first word of the FPGA

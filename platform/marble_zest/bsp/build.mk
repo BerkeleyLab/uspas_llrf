@@ -26,12 +26,12 @@ BSP_SRC   = $(LOCALBUS_DIR)/localbus_pkg.sv $(MODULE).sv $(GEN_DIR)/$(MODULE)_re
 
 # Registers, status words and windows: bsp_regmap.py writes the register file
 # (plain Verilog) and the JSON, with the declaration classes of
-# uspas_llrf/regdecl.py (found through PYTHONPATH)
+# uspas_llrf_core/regdecl.py (found through PYTHONPATH)
 GEN_DIR    = _gen
 REGMAP_PY  = bsp_regmap.py
-REGDECL_PY = $(USPAS_LLRF_DIR)/regdecl.py
+REGDECL_PY = $(USPAS_LLRF_CORE_DIR)/regdecl.py
 $(GEN_DIR)/%_regs.v $(GEN_DIR)/%.json: $(REGMAP_PY) $(REGDECL_PY)
-	PYTHONPATH=$(USPAS_LLRF_DIR) $(PYTHON) $(REGMAP_PY) -o $(GEN_DIR)
+	PYTHONPATH=$(USPAS_LLRF_CORE_DIR) $(PYTHON) $(REGMAP_PY) -o $(GEN_DIR)
 
 $(GEN_DIR)/regmap_%.vh: %.json
 	mkdir -p $(GEN_DIR); \

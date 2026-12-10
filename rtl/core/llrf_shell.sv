@@ -4,7 +4,7 @@
 // register file, loops, diagnostics, triggers, permits) with the Zest
 // platform's blocks: the signal chains (rx_chain, tx_chain), the EVR
 // receiver (timing_core) and the external permit I/O.
-// Registers, status words and readback windows: uspas_llrf/regmap.py.
+// Registers, status words and readback windows: uspas_llrf_core/regmap.py.
 module llrf_shell
     import llrf_core_pkg::*;
     import llrf_shell_pkg::*;

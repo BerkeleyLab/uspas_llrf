@@ -16,7 +16,7 @@ console:
 
 #: the board answers, runs this commit (gitid) and passed its boot self-test
 #: (system_bist_pass); each check retries up to SYSTEM_TEST_TIMEOUT seconds,
-#: so it can follow system_config at once (uspas_llrf/tools/system_test.py)
+#: so it can follow system_config at once (app/uspas_llrf/tools/system_test.py)
 SYSTEM_TEST_TIMEOUT ?= 60
 system_test:
 	$(PYTHON) -m uspas_llrf.tools.system_test $(IP_ADDRESS) --git-id $(GIT_ID) --timeout $(SYSTEM_TEST_TIMEOUT)

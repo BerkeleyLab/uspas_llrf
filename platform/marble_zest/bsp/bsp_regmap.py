@@ -1,6 +1,6 @@
 """marble_bsp register map (platform/marble_zest/bsp/marble_bsp.sv, localbus segment 1):
 rw registers, status words and readback windows, declared with the classes
-of uspas_llrf/regdecl.py like the shell's (uspas_llrf/regmap.py); replaces
+of uspas_llrf_core/regdecl.py like the shell's (uspas_llrf_core/regmap.py); replaces
 newad. Writes marble_bsp_regs.v (plain Verilog: the rw registers with their
 readback mirror, the status bank and the readback mux) and marble_bsp.json
 (the leep entries).

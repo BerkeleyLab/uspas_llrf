@@ -1,5 +1,5 @@
 // axil_lb_bridge on llrf_core's register file, with the core-only register
-// map (rtl/tests/llrf_core_lint/design.py): the AXI4-Lite slave ports at the
+// map (uspas_llrf_core/designs/core_only.py): the AXI4-Lite slave ports at the
 // top, the core's signal inputs at rest, the EVR timestamp from the test
 module test_axil_lb_bridge
     import llrf_core_pkg::*;

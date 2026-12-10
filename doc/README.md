@@ -46,7 +46,7 @@ and Jupyter notebooks for demonstration and documentation.
   ```bash
   conda create -n uspas_llrf python=3.13
   conda activate uspas_llrf
-  pip install -e .
+  pip install -e . -e app  # the core (repository root) and the app
   ```
 
 * All tools are native to Debian [Trixie](https://www.debian.org/releases/trixie/), where we used it in the `gitlab` Continuous Integration, as defined [.gitlab-ci.yml](../.gitlab-ci.yml), including steps of:
@@ -73,7 +73,7 @@ The following of pre-defined LLRF applications are supported, and their frequenc
 Detailed description of settings:
 
 * LLRF DSP:
-  All configurations are contained in [uspas_llrf/settings.json](../uspas_llrf/settings.json).
+  All configurations are contained in [uspas_llrf_core/settings.json](../uspas_llrf_core/settings.json).
 * Board Support:
   For each application, customized hardware settings and LLRF configurations can be found in `designs/<design>/marble/soc/` (for example [designs/uspas/marble/soc](../designs/uspas/marble/soc)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
 
@@ -131,9 +131,9 @@ $$
 
 ### Numerical Models for simulation
 
-  A collection of LLRF DSP numerical models can be found in [uspas_llrf/model](../uspas_llrf/model), shared among all simulations: the building blocks (DDS, DDC, DUC, CORDIC, PI controller, CIC filters, the waveform recorder) in [dsp.py](../uspas_llrf/model/dsp.py), one IF channel through the loop (`LLRFLoop`) in [llrf_dsp.py](../uspas_llrf/model/llrf_dsp.py), the shell (`LLRFShell`) in [llrf_shell.py](../uspas_llrf/model/llrf_shell.py), the pulse generator and modulation tables in [pulse_modulator.py](../uspas_llrf/model/pulse_modulator.py).
+  A collection of LLRF DSP numerical models can be found in [uspas_llrf_core/model](../uspas_llrf_core/model), shared among all simulations: the building blocks (DDS, DDC, DUC, CORDIC, PI controller, CIC filters, the waveform recorder) in [dsp.py](../uspas_llrf_core/model/dsp.py), one IF channel through the loop (`LLRFLoop`) in [llrf_dsp.py](../uspas_llrf_core/model/llrf_dsp.py), the shell (`LLRFShell`) in [llrf_shell.py](../uspas_llrf_core/model/llrf_shell.py), the pulse generator and modulation tables in [pulse_modulator.py](../uspas_llrf_core/model/pulse_modulator.py).
 
-  The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf/settings.json](../uspas_llrf/settings.json) (`cav_config`).
+  The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf_core/settings.json](../uspas_llrf_core/settings.json) (`cav_config`).
   The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](lti.ipynb).
 
 ### IQ representation conventions
@@ -396,7 +396,7 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
   The cocotb testbench in [examples/bpm/test_cic_bpm.py](../examples/bpm/test_cic_bpm.py) (with top-level wrapper [examples/bpm/test_cic_bpm.sv](../examples/bpm/test_cic_bpm.sv)) tests the complete DSP chain from multi-channel RF ADC inputs through DDC, CORDIC magnitude detection, 3-stage series CIC filters, and position calculation:
   * Drives 4 button channels with simulated RF sinusoidal carriers, DC offset, and random noise.
-  * Analytical Python DSP models (`BPM`, `CICFilter`, `CICSimple2` in [uspas_llrf/model/dsp.py](../uspas_llrf/model/dsp.py)) predict exact theoretical gains across the DDC, CORDIC, and CIC stages.
+  * Analytical Python DSP models (`BPM`, `CICFilter`, `CICSimple2` in [uspas_llrf_core/model/dsp.py](../uspas_llrf_core/model/dsp.py)) predict exact theoretical gains across the DDC, CORDIC, and CIC stages.
   * Automated `check_sig()` assertions verify that measured TbT, FA, and SA signal sums ($S$) and calculated positions converge to analytical values with $< 0.01\%$ error across multiple facility configurations (`ALSU`, `USPAS`, `LEMP`, `AWA`).
 
 ### LLRF Shell
@@ -424,9 +424,9 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 * Calibration
 
-  The numerical DSP transfer function of each building element in `llrf_shell.sv` are modeled in [uspas_llrf/model](../uspas_llrf/model) (`LLRFShell` in [llrf_shell.py](../uspas_llrf/model/llrf_shell.py)).
+  The numerical DSP transfer function of each building element in `llrf_shell.sv` are modeled in [uspas_llrf_core/model](../uspas_llrf_core/model) (`LLRFShell` in [llrf_shell.py](../uspas_llrf_core/model/llrf_shell.py)).
 
-  The DSP models are used in both `cocotb` simulaiton, and the Python driver in [uspas_llrf/app](../uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
+  The DSP models are used in both `cocotb` simulaiton, and the Python driver in [app/uspas_llrf/app](../app/uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
 
   ![llrf_shell_cal](./fig/llrf_shell_cal.drawio.svg)
 
@@ -434,7 +434,7 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 ### Python IO
 
-An example python class for packaging the LLRF application can be found in [uspas_llrf/app](../uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases.
+An example python class for packaging the LLRF application can be found in [app/uspas_llrf/app](../app/uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases.
 
 ### EPICS IOC
 

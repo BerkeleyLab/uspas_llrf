@@ -14,7 +14,7 @@ import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 
 from uspas_llrf.app.app import LLRFApp
-from uspas_llrf.model.llrf_shell import DacDriveSel, WaveTrigSel
+from uspas_llrf_core.model.llrf_shell import DacDriveSel, WaveTrigSel
 
 logger = logging.getLogger(__name__)
 

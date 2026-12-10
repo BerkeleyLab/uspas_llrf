@@ -1,7 +1,7 @@
 // Aux info synchronized with waveform
 // total n_words = 5 + 2*N_CH + 4 + 8 + N_AUX must be < 2**AW - 0x11, address starting from 0x11
 // AW >=6 when N_CH==8
-// content see uspas_llrf/model/slow_bridge.py
+// content see uspas_llrf_core/model/slow_bridge.py
 // {buf_stat1, buf_stat2, buf_count, 8'h0, tag, 8'h0, tag_old, sig_min_max, evr_timestamp, timestamp, aux}
 // aux (N_AUX 16-bit words, first word in the MSBs of aux_data) is snapshot at
 // buf_sync like evr_timestamp, double-buffered: the slow data shifted out on
