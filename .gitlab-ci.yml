@@ -190,14 +190,14 @@ core_wheel:
   stage: test
   rules:
     - changes: *common
-    - changes: *regmap_py
+    - changes: *test_py  # the package, its testbench (uspas_llrf_core/tb) included
     - changes: *rtl_src
     - changes: *localbus
   script:
     - pip install build
     - python -m build --wheel -o /tmp/core_wheel .
     - python3 -m venv /tmp/core_venv
-    - /tmp/core_venv/bin/pip install /tmp/core_wheel/*.whl
+    - /tmp/core_venv/bin/pip install "$(echo /tmp/core_wheel/*.whl)[test]"
     - cp -r submodules/bedrock /tmp/guest_bedrock
     - cd /tmp
     - /tmp/core_venv/bin/uspas-llrf-core gen --io axis -o ip_shipped
@@ -205,6 +205,27 @@ core_wheel:
     - for d in ip_shipped ip_guest; do
         verilator --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module llrf_core_ip
         $d/rtl/core/lint_waivers.vlt -F $d/llrf_core_ip.f || exit 1; done
+    # the core's testbench on a generated IP (AXI4-Lite, baseband), from the wheel
+    - /tmp/core_venv/bin/uspas-llrf-core test -o core_tb
+
+# a core release (step 19d): a tag core-v<version>, after core_wheel has
+# passed, publishes the wheel to this project's package registry, the index
+# a guest installs from (doc/developer_guide.md). The tag must match the
+# version in pyproject.toml.
+core_release:
+  stage: test_designs
+  needs: [core_wheel]
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^core-v/
+  script:
+    - pip install build twine
+    - python -m build --wheel -o dist .
+    - version=${CI_COMMIT_TAG#core-v}
+    - ls dist/uspas_llrf_core-${version}-py3-none-any.whl ||
+        { echo "tag $CI_COMMIT_TAG does not match the wheel's version:"; ls dist; exit 1; }
+    - TWINE_USERNAME=gitlab-ci-token TWINE_PASSWORD=${CI_JOB_TOKEN}
+        twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
+        dist/uspas_llrf_core-${version}-py3-none-any.whl
 
 rtl_test:
   stage: test

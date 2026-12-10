@@ -22,6 +22,7 @@ class RegisterMap:
             f"Register map file {json_path} does not exist."
         with open(json_path, 'r') as f:
             self._reg_map = json.load(f)
+        self._reg_map.pop('__metadata__', None)  # uspas-llrf-core gen's: not a register
         for name, reg in self._reg_map.items():
             setattr(self, name, Register(**reg))
 
