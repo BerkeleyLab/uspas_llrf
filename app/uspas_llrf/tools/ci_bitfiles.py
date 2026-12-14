@@ -111,7 +111,7 @@ def main():
             print(f'{design}: job {job["id"]} artifacts not available ({e.code}; expired?)')
             continue
         for path in extract_bits(data, design, args.dest):
-            print(f'{design}: {path}  (make -C top/{design} system_config BITSTREAM={path.name})')
+            print(f'{design}: {path}  (make -C designs/{design}/marble system_config BITSTREAM={path.name})')
 
 
 if __name__ == '__main__':
