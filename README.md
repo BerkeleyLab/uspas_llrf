@@ -9,7 +9,7 @@ This repository holds the firmware for USPAS 2023 LLRF course, on the [Marble](h
 | [rtl/](rtl) | Portable RTL: the LLRF shell and its blocks (`core/`), DSP primitives (`dsp/`), the IF front end (`frontend/`), localbus (`localbus/`), and their unit tests (`tests/`) |
 | [designs/](designs/README.md) | One directory per design: its register map extensions and shell testbench, its Marble+Zest build (`marble/`) and firmware (`marble/soc/`) |
 | [platform/marble_zest/](platform/marble_zest) | The shared Marble+Zest board level: top-level RTL and rules (`synth/`, `lint/`, `topsim/`, `hw/`), board support (`bsp/`), the PicoRV32 SoC and its firmware (`soc/`) |
-| [uspas_llrf_core/](uspas_llrf_core/) | Python, the portable core (`pip install uspas_llrf_core`): the register map (`regmap.py`), the DSP and shell models, the IP generator (`uspas-llrf-core gen`) |
+| [uspas_llrf_core/](uspas_llrf_core/) | Python, the portable core (`pip install uspas_llrf_core`): the register map (`regmap.py`), the DSP, core and shell models, the IP generator (`uspas-llrf-core gen`) and the core's testbench (`uspas-llrf-core test`) |
 | [app/uspas_llrf/](app/uspas_llrf/README.md) | Python: the application and dashboard, hardware tools, the Marble shell testbench |
 | [examples/](examples) | Teaching examples (USPAS): one IF channel through the loop (`llrf_loop/`), a BPM (`bpm/`) |
 | [doc/](doc/README.md) | System design and DSP documentation, the [developer's guide](doc/developer_guide.md), demo notebooks |

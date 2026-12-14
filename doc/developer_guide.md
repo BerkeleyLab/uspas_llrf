@@ -63,10 +63,46 @@ uspas-llrf-core gen --design core_only --bus axil --io axis --n-in 2 -o llrf_cor
 verilator --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module llrf_core_ip \
     llrf_core_ip/rtl/core/lint_waivers.vlt -F llrf_core_ip/llrf_core_ip.f
 
+# The core's testbench (uspas_llrf_core/tb, needs the [test] extra and
+# Verilator): an IP with the core-only map, AXI4-Lite and baseband I/O,
+# generated into the build directory, built with cocotb's runner and run: the
+# Marble shell TB's loop, capture, interlock, pulse modulation, buffer delay
+# and ARC tests at baseband, against model/llrf_core.py (LLRFCore). The exit
+# status is non-zero if a test fails.
+uspas-llrf-core test -o llrf_core_tb
+# Or one test, or an IP gen wrote (--bus axil --io plain) with its design:
+uspas-llrf-core test --testcase test_arc_inlk
+uspas-llrf-core test --ip llrf_core_ip --design my_design.py
+
 # In this repository: the generated IP linted (both bus and I/O choices) and
 # simulated at its ports (CI job rtl_test); the wheel built, installed in a new
-# venv and its IPs linted outside the checkout (CI job core_wheel)
+# venv, its IPs linted and the core's testbench run outside the checkout (CI
+# job core_wheel)
 make -C rtl/tests/llrf_core_ip
+```
+
+The Marble shell's testbench (`app/uspas_llrf/tests/test_llrf_shell.py`,
+`TB_llrf_shell`) derives from the core's (`uspas_llrf_core/tb/llrf_core_tb.py`,
+`TB_llrf_core`): the same tests through the shell's RX and TX chains at IF,
+on the localbus, with `LLRFShell`'s gains. A test belongs in `TB_llrf_core`;
+the subclasses provide the stimulus, the bus and the model.
+
+#### Releases and installing from the package registry
+A tag `core-v<version>` (the version in `pyproject.toml`) runs CI job
+`core_release` after `core_wheel` passes: it builds the wheel and uploads it to
+this project's package registry. To release, raise the version in
+`pyproject.toml` on `main`, then tag that commit:
+```bash
+git tag core-v0.1.0 && git push origin core-v0.1.0
+```
+A guest installs from the registry (the project is private: a personal or
+deploy token with `read_api`, or `read_package_registry`, scope), pinning the
+version, as the registry is an extra index next to PyPI:
+```bash
+pip install "uspas_llrf_core[test]==0.1.0" \
+    --extra-index-url https://__token__:<token>@gitlab.lbl.gov/api/v4/projects/361/packages/pypi/simple
+uspas-llrf-core gen --design core_only --bus axil --io axis --n-in 2 -o llrf_core_ip
+uspas-llrf-core test
 ```
 
 ### 2. LLRF DSP Verification & Cocotb Simulation
@@ -225,10 +261,11 @@ uspas_llrf/
 ├── setup.py                   # Wheel build hook: copies the manifest's RTL and bedrock files into the package
 ├── uspas_llrf_core/           # The portable core's Python package (lazy imports: no cost until used)
 │   ├── regmap.py, regdecl.py  # The shell's register map (the one source of register facts) and the declaration machinery
-│   ├── model/                 # DSP and shell models (dsp.py, llrf_dsp.py: LLRFLoop, llrf_shell.py, plant.py, pulse_modulator.py, slow_bridge.py, axis.py), used in cocotb and the app
+│   ├── model/                 # DSP, core and shell models (dsp.py, llrf_dsp.py: LLRFLoop, llrf_core.py: LLRFCore, llrf_shell.py, plant.py, pulse_modulator.py, slow_bridge.py, axis.py), used in cocotb and the app
 │   ├── utils.py               # dsp_config, cav_config and numeric helpers (wrap_phase, clip_int, to_signed)
 │   ├── sources.py             # The core's file manifest: what the wheel ships and `gen` copies, in compile order
 │   ├── gen.py, __main__.py    # `uspas-llrf-core gen`: an IP directory for a guest (llrf_core_ip.v, .f, .core, gen/, C header)
+│   ├── tb/                    # The core's testbench (TB_llrf_core, AXI4-Lite master), its tests on llrf_core_ip and `uspas-llrf-core test` (runner.py); shipped
 │   ├── c_header.py            # C header of a register map's addresses (also the SoC build's localbus_address_map.py)
 │   ├── designs/               # Sample register-map configurations for gen (core_only.py: the core-only map)
 │   ├── tests/                 # Repository tests: register map, generator, manifest (test_regmap, test_gen, test_sources)
@@ -237,7 +274,7 @@ uspas_llrf/
 │   └── uspas_llrf/            # The app package; re-exports the core's names (from uspas_llrf import LLRFShell)
 │       ├── app/               # LLRFApp (app.py), the Dash GUI (dash.py), BSP readout (bsp.py)
 │       ├── tools/             # Hardware utilities: system_test.py, marble_console.py, ci_bitfiles.py (CI bitstreams), RF synth and EVG control
-│       ├── tests/             # Unified testbench classes (test_llrf_shell.py: TB_llrf_shell)
+│       ├── tests/             # The Marble shell's testbench (test_llrf_shell.py: TB_llrf_shell, on the core's TB_llrf_core)
 │       └── utils.py           # Analysis and plotting helpers for the notebooks (calc_ps, plot_*, fit_sine)
 ├── designs/                   # Facility designs: shell selection (SHELL_SRC), register map extensions, testbenches
 │   ├── rules.mk               # Make rules shared by the designs (register file generation, source list, shell lint)

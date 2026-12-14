@@ -133,6 +133,17 @@ class LLRFShell(LLRFLoop):
         return self.tx.gain / self.CORDIC_GAIN
 
     @property
+    def max_input(self):
+        """The largest ADC amplitude the tests use."""
+        return self.cal_factors.max_adc_input
+
+    @property
+    def iq_buf_gain(self):
+        """ADC to the I/Q buffers (adcN_i_buf, adcN_q_buf), in amplitude:
+        the DDC without its CORDIC."""
+        return self.cal_factors.rx_gain / self.CORDIC_GAIN
+
+    @property
     def cic_wfm_gain(self):
         """ CIC waveform recorder gain for RX,
             from ADC to IQ pairs, including:

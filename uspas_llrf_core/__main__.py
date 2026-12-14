@@ -1,6 +1,8 @@
 """uspas-llrf-core: the core's command line.
 
-    uspas-llrf-core gen ...   an IP directory for a guest (gen.py)
+    uspas-llrf-core gen ...    an IP directory for a guest (gen.py)
+    uspas-llrf-core test ...   the core's testbench on that IP (tb/runner.py;
+                               needs the [test] extra and Verilator)
 """
 import sys
 
@@ -15,6 +17,9 @@ def main(argv=None):
         from . import gen
         gen.main(rest)
         return 0
+    if cmd == 'test':
+        from .tb import runner
+        return runner.main(rest)
     print(f"unknown command {cmd!r}\n\n{__doc__.strip()}", file=sys.stderr)
     return 2
 
