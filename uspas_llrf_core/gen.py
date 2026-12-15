@@ -319,6 +319,17 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
     return meta
 
 
+def hz(text):
+    """A frequency in Hz, as an integer or in float notation (250e6): a whole number of Hz."""
+    try:
+        f = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'not a number: {text!r}')
+    if not f.is_integer() or f <= 0:
+        raise argparse.ArgumentTypeError(f'not a positive whole number of Hz: {text!r}')
+    return int(f)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     p = argparse.ArgumentParser(prog='uspas-llrf-core gen', description=(__doc__ or '').split('\n\n')[0])
@@ -332,7 +343,8 @@ def main(argv=None):
     p.add_argument('--samp-in', type=int, default=2, help='AXI-Stream samples per beat in (default: 2)')
     p.add_argument('--samp-out', type=int, default=4,
                    help='AXI-Stream samples per beat out, I/Q interleaved (default: 4)')
-    p.add_argument('--f-dsp-hz', type=int, default=125_000_000, help='dsp_clk frequency (default: 125e6)')
+    p.add_argument('--f-dsp-hz', type=hz, default=125_000_000,
+                   help='dsp_clk frequency in Hz, e.g. 250000000 or 250e6 (default: 125e6)')
     p.add_argument('--bedrock', help="the guest's bedrock checkout (default: the shipped files)")
     p.add_argument('-o', '--outdir', default=TOP, help=f'output directory (default: {TOP})')
     p.add_argument('-f', '--force', action='store_true', help='write into a non-empty directory')
