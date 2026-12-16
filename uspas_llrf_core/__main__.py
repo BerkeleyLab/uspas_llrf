@@ -3,6 +3,8 @@
     uspas-llrf-core gen ...    an IP directory for a guest (gen.py)
     uspas-llrf-core test ...   the core's testbench on that IP (tb/runner.py;
                                needs the [test] extra and Verilator)
+    uspas-llrf-core config ... where the installed core's files are, for a
+                               build that compiles it (config.py)
 """
 import sys
 
@@ -17,6 +19,9 @@ def main(argv=None):
         from . import gen
         gen.main(rest)
         return 0
+    if cmd == 'config':
+        from . import config
+        return config.main(rest)
     if cmd == 'test':
         from .tb import runner
         return runner.main(rest)

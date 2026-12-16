@@ -68,6 +68,7 @@ default:
     - uspas_llrf_core/**/*.{py,json}
     - app/uspas_llrf/**/*.{py,json}
     - rtl/tests/**/*.py
+    - platform/marble_zest/tests/*.py
     - examples/**/*.py
     - platform/marble_zest/bsp/bsp_regmap.py
     - platform/marble_zest/soc/llrf/localbus_address_map.py
@@ -76,15 +77,17 @@ default:
   rtl: &rtl
     - rtl/**/*.{v,sv,vh,svh,vlt,py,mk}
     - rtl/**/Makefile
-  # the shell's RTL only (no tests, no localbus)
+  # the shell's RTL only (no tests, no localbus): the core's, and the base
+  # shell with its design I/O types
   rtl_src: &rtl_src
     - rtl/{dsp,core,frontend}/*.{v,sv,vh,svh,vlt}
+    - platform/marble_zest/{llrf_shell,design_pkg}.sv
   # what the shell testbenches and checks share: cocotb rules, the base
   # shell's wrapper, the CDC skin
   rtl_tb: &rtl_tb
-    - rtl/tests/*.{mk,py}
-    - rtl/tests/llrf_shell/*
-    - rtl/tests/llrf_shell_cdc/*
+    - platform/marble_zest/tests/*.{mk,py}
+    - platform/marble_zest/tests/llrf_shell/*
+    - platform/marble_zest/tests/llrf_shell_cdc/*
   # localbus RTL, shared by the shell, the BSP and the SoC
   localbus: &localbus
     - rtl/localbus/*.{v,sv,vh,svh}
@@ -96,7 +99,7 @@ default:
   designs: &designs
     - designs/**/*.{v,sv,vh,svh,py,json,mk}
     - designs/**/Makefile
-  # build rules shared by all designs (the base shell, rtl/core/llrf_shell.sv, is in rtl_src)
+  # build rules shared by all designs (the base shell, platform/marble_zest/llrf_shell.sv, is in rtl_src)
   designs_shared: &designs_shared
     - designs/rules.mk
   marble_bsp: &marble_bsp
@@ -106,9 +109,11 @@ default:
   soc_common: &soc_common
     - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
     - platform/marble_zest/soc/**/Makefile
-  # the whole Marble+Zest platform (its bsp/ and soc/ included)
+  # the whole Marble+Zest platform (its bsp/ and soc/ included; not tests/,
+  # the shell testbenches' files, in rtl_tb)
   platform: &platform
-    - platform/marble_zest/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
+    - platform/marble_zest/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
+    - platform/marble_zest/{bsp,soc,hw,lint,synth,topsim}/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
   # one design's firmware and bitstream sources (matrix variable TARGET)
   target_rtl: &target_rtl
     - designs/$TARGET/*.{v,sv,vh,svh,py}
@@ -157,7 +162,7 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf_core app rtl/tests examples platform/marble_zest/bsp/bsp_regmap.py
+   - flake8 uspas_llrf_core app rtl/tests platform/marble_zest/tests examples platform/marble_zest/bsp/bsp_regmap.py
      platform/marble_zest/soc/llrf/localbus_address_map.py setup.py
 
 regmap_test:
@@ -185,7 +190,14 @@ sv_lint:
 
 # the core as a guest gets it (step 19d): the wheel installed in a new venv,
 # IPs generated outside the checkout with the shipped bedrock and with
-# --bedrock (a copy of the submodule), each linted from its own file list
+# --bedrock (a copy of the submodule), each linted from its own file list.
+# And the designs built from it (step 21b), with the checkout's rtl/ and
+# uspas_llrf_core/ moved aside: uspas's and lemp's maps and init registers
+# byte-identical with the editable build's, their source lists identical but
+# for where the core's RTL is, the uspas shell testbench, and the bedrock
+# files the core uses the same in this repository's bedrock as in the wheel.
+# The outputs are removed by hand: bedrock's clean also runs check_clean,
+# which fails on lemp's files
 core_wheel:
   stage: test
   rules:
@@ -193,11 +205,28 @@ core_wheel:
     - changes: *test_py  # the package, its testbench (uspas_llrf_core/tb) included
     - changes: *rtl_src
     - changes: *localbus
+    - changes: *rtl_tb
+    - changes: *designs_shared
   script:
     - pip install build
     - python -m build --wheel -o /tmp/core_wheel .
     - python3 -m venv /tmp/core_venv
-    - /tmp/core_venv/bin/pip install "$(echo /tmp/core_wheel/*.whl)[test]"
+    - /tmp/core_venv/bin/pip install "$(echo /tmp/core_wheel/*.whl)[test]" ./app
+    - for d in uspas lemp; do make -C designs/$d llrf_shell.f llrf_shell.json llrf_shell_init_regs.json || exit 1;
+        mkdir -p /tmp/ref/$d; cp designs/$d/llrf_shell.f designs/$d/llrf_shell.json designs/$d/llrf_shell_init_regs.json /tmp/ref/$d;
+        rm -rf designs/$d/_gen designs/$d/llrf_shell.f designs/$d/llrf_shell.json designs/$d/llrf_shell_init_regs.json; done
+    - mv rtl /tmp/rtl_aside && mv uspas_llrf_core /tmp/core_aside
+    - export PATH=/tmp/core_venv/bin:$PATH
+    - uspas-llrf-core config --bedrock-check submodules/bedrock
+    - rtl_dir=$(uspas-llrf-core config --rtl-dir)
+    - for d in uspas lemp; do make -C designs/$d llrf_shell.f llrf_shell.json llrf_shell_init_regs.json || exit 1;
+        cmp designs/$d/llrf_shell.json /tmp/ref/$d/llrf_shell.json || exit 1;
+        cmp designs/$d/llrf_shell_init_regs.json /tmp/ref/$d/llrf_shell_init_regs.json || exit 1;
+        sed "s#^$rtl_dir/#RTL/#" designs/$d/llrf_shell.f > /tmp/wheel.f;
+        sed "s#^$CI_PROJECT_DIR/rtl/#RTL/#" /tmp/ref/$d/llrf_shell.f > /tmp/ref.f;
+        diff /tmp/ref.f /tmp/wheel.f || exit 1; done
+    - make -C designs/uspas/tb/llrf_shell
+    - mv /tmp/rtl_aside rtl && mv /tmp/core_aside uspas_llrf_core
     - cp -r submodules/bedrock /tmp/guest_bedrock
     - cd /tmp
     - /tmp/core_venv/bin/uspas-llrf-core gen --io axis -o ip_shipped
@@ -277,11 +306,11 @@ llrf_cdc_test:
         - designs/uspas/*.{v,sv,vh,svh,py}
         - designs/uspas/Makefile
   script:
-    - make -C rtl/tests/llrf_shell_cdc DESIGN=uspas
+    - make -C platform/marble_zest/tests/llrf_shell_cdc DESIGN=uspas
   artifacts:
     when: always
     paths:
-      - rtl/tests/llrf_shell_cdc/llrf_shell_cdc.txt
+      - platform/marble_zest/tests/llrf_shell_cdc/llrf_shell_cdc.txt
 
 lemp_interlock_test:
   stage: test

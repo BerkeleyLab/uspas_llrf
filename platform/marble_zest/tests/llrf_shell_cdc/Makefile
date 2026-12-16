@@ -1,7 +1,7 @@
 # CDC check of a design's shell (cdc_snitch): the shell, from the design's
 # source list (designs/rules.mk), inside llrf_shell_skin.v, which registers
 # its inputs in their clock domains. CI runs it for uspas.
-include ../../../dir_list.mk
+include ../../../../dir_list.mk
 include $(TOP)settings.mk
 include $(BUILD_DIR)/top_rules.mk
 

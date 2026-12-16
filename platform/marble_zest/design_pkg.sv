@@ -1,6 +1,6 @@
 `default_nettype none
 
-// Design I/O of the base shell (rtl/core/llrf_shell.sv): its design_in and
+// Design I/O of the base shell (platform/marble_zest/llrf_shell.sv): its design_in and
 // design_out ports, typed per design (plan 14c). A design with its own I/O has
 // its own design_pkg (designs/alsu/design_pkg.sv with the base shell,
 // designs/lemp/design_pkg.sv with its own shell); the top

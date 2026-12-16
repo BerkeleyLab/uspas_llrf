@@ -2,10 +2,13 @@
 copies into an IP directory and the wheel ships, in compile order.
 
 The lists are the modules that llrf_core and the front-ends elaborate (the
-base map and the core-only map elaborate the same ones); the Marble shells
-compile them too, from designs/rules.mk's list, which also holds the Zest
-chains and the EVR receiver (test_sources.py checks that it covers these).
-Paths are relative to the repository's rtl/ (RTL), to bedrock's root
+base map and the core-only map elaborate the same ones), and the IF front
+ends of the Zest shells with the DSP they use (IF_SV, IF_V: shipped, not
+copied into an IP). The Marble shells compile these from the installed core
+(designs/rules.mk's list, with RTL_DIR from `uspas-llrf-core config`), and
+the EVR receiver and 9 more bedrock files from their own bedrock;
+test_sources.py checks that the lists cover what the shells take from the
+core. Paths are relative to the repository's rtl/ (RTL), to bedrock's root
 (BEDROCK), or name a file the register-map generator writes (GEN).
 """
 
@@ -45,6 +48,11 @@ IP_SV = ['core/llrf_core_flat.sv']
 
 # Verilator waivers for the Verilog library (not in the .f: Verilator only)
 LINT_WAIVERS = 'core/lint_waivers.vlt'
+
+# the IF front ends of the Zest shells (plan step 21b): the receive and
+# transmit chains and the DSP they use, beside the core in the wheel
+IF_SV = ['frontend/rx_chain.sv', 'frontend/tx_chain.sv']
+IF_V = [f'dsp/{m}.v' for m in ('noniq_ddc', 'interp_xdomain', 'interpolator', 'ddc', 'dac_duc')]
 
 # this repository's Verilog library
 RTL_V = [f'dsp/{m}.v' for m in (

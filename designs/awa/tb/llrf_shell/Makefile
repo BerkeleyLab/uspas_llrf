@@ -10,13 +10,13 @@ COCOTB_TEST_MODULES   = test_llrf_shell
 # the wrapper; COMPILE_ARGS, as cocotb also passes EXTRA_ARGS to the simulation
 COMPILE_ARGS    += -f $(DESIGN_DSP_DIR)/llrf_shell.f
 CUSTOM_COMPILE_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.f
-VERILOG_SOURCES += $(RTL_TESTS_DIR)/llrf_shell/test_llrf_shell.sv
+VERILOG_SOURCES += $(PLATFORM_TESTS_DIR)/llrf_shell/test_llrf_shell.sv
 CUSTOM_SIM_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.json
 
 # module parameters
 export PARAM_CBUF_AW     := 6
 export PARAM_SIG_BUF_AW  := 6
-include  $(RTL_TESTS_DIR)/cocotb_inc.mk
+include  $(PLATFORM_TESTS_DIR)/cocotb_inc.mk
 
 $(DESIGN_DSP_DIR)/llrf_shell.f: FORCE
 	$(MAKE) -C $(dir $@) $(notdir $@)

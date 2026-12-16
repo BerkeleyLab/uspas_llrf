@@ -4,9 +4,11 @@ GEN_DIR    = _gen
 REGMAP_PY  = $(USPAS_LLRF_CORE_DIR)/regmap.py
 DESIGN_PY ?= $(wildcard design.py)
 # the design shell (SystemVerilog): shared blocks, generated register file.
-# The default is the base shell, rtl/core/llrf_shell.sv; a design with its own
-# shell (lemp) sets SHELL_SRC = llrf_shell.sv before including this file
-SHELL_SRC ?= $(RTL_CORE_DIR)/llrf_shell.sv
+# The default is the base shell, platform/marble_zest/llrf_shell.sv; a design
+# with its own shell (lemp) sets SHELL_SRC = llrf_shell.sv before including
+# this file. The core's sources (RTL_*_DIR, LOCALBUS_DIR) and the register-map
+# generator (USPAS_LLRF_CORE_DIR) come from the installed core (dir_list.mk)
+SHELL_SRC ?= $(PLATFORM_DIR)/llrf_shell.sv
 
 .PHONY: all
 all: $(MODULE).f $(MODULE).json
@@ -38,7 +40,7 @@ cordicg_b22.v:
 # (uspas_llrf_core/regmap.py, extended by design.py)
 # the design's I/O types (design_in_t, design_out_t): the base shell's, or the
 # design's own with its shell (lemp sets DESIGN_PKG = design_pkg.sv)
-DESIGN_PKG ?= $(RTL_CORE_DIR)/design_pkg.sv
+DESIGN_PKG ?= $(PLATFORM_DIR)/design_pkg.sv
 SV_SRC  = $(LOCALBUS_DIR)/localbus_pkg.sv $(GEN_DIR)/llrf_core_cfg_pkg.sv $(RTL_CORE_DIR)/llrf_core_pkg.sv $(RTL_CORE_DIR)/llrf_shell_pkg.sv $(DESIGN_PKG) $(GEN_DIR)/llrf_shell_regmap_pkg.sv
 SV_SRC += $(addprefix $(RTL_CORE_DIR)/, monitor_inlk.sv arc_inlk.sv loop_ctrl.sv)
 SV_SRC += $(addprefix $(LOCALBUS_DIR)/, lb_xdomain.sv lb_rd_mux.sv)
@@ -53,20 +55,30 @@ $(GEN_SRC) &: $(REGMAP_PY) $(USPAS_LLRF_CORE_DIR)/regdecl.py $(DESIGN_PY)
 $(MODULE).json: $(GEN_DIR)/$(MODULE).json
 	cp $< $@
 
+# where the installed core is (dir_list.mk), kept in a stamp that changes
+# only when the core's directories do: the source lists below name its files,
+# so another installation (a wheel instead of the editable checkout) rebuilds
+# them even where its files are older than the lists
+CORE_STAMP = $(GEN_DIR)/core_dirs
+ifneq ($(USPAS_LLRF_CORE_RTL),)
+core_dirs := $(USPAS_LLRF_CORE_RTL) $(USPAS_LLRF_CORE_PKG)
+$(shell mkdir -p $(GEN_DIR) && echo '$(core_dirs)' | cmp -s - $(CORE_STAMP) || echo '$(core_dirs)' > $(CORE_STAMP))
+endif
+
 # source list: the include directory, then the SV sources and the Verilog
 # library, one absolute path per line (Verilator -f and iverilog -c read it).
 # The top level merges it (platform/marble_zest/top_rules.mk), the shell testbenches
 # compile it (designs/<d>/tb/llrf_shell) and the CDC check converts it
-# (rtl/tests/llrf_shell_cdc)
-$(MODULE).f: $(SV_SRC) $(LIB_SRC)
-	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $^) > $@
+# (platform/marble_zest/tests/llrf_shell_cdc)
+$(MODULE).f: $(SV_SRC) $(LIB_SRC) $(CORE_STAMP)
+	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $(filter-out $(CORE_STAMP),$^)) > $@
 
 # llrf_core alone: its SV sources without the shell, the Zest chains or the
 # design's I/O types (rtl/tests/llrf_core_lint lints it with the core-only
 # map; the AXI4-Lite bridge test, rtl/tests/axil_lb_bridge, compiles its list)
 CORE_SRC = $(filter-out $(SHELL_SRC) $(DESIGN_PKG) %/rx_chain.sv %/tx_chain.sv, $(SV_SRC))
-llrf_core.f: $(CORE_SRC) $(LIB_SRC)
-	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $^) > $@
+llrf_core.f: $(CORE_SRC) $(LIB_SRC) $(CORE_STAMP)
+	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $(filter-out $(CORE_STAMP),$^)) > $@
 
 # lint of the SystemVerilog sources with Verilator: any warning fails, width
 # warnings included (the cocotb TBs build with -Wno-width, which only the
@@ -88,9 +100,9 @@ lint: $(LINT_SRC) $(LIB_SRC)
 THIS_DESIGN := $(notdir $(CURDIR))
 INIT_REGS_DEP = $(wildcard $(USPAS_LLRF_CORE_DIR)/*.py $(USPAS_LLRF_CORE_DIR)/model/*.py) $(USPAS_LLRF_CORE_DIR)/settings.json $(DESIGN_PY)
 $(MODULE)_init_regs.json: $(INIT_REGS_DEP)
-	$(PYTHON) -m uspas_llrf_core.model.llrf_shell -c $(FSET_$(THIS_DESIGN)) -d $(THIS_DESIGN) --write-init-reg $@
+	$(PYTHON) -m uspas_llrf_core.model.llrf_shell -c $(FSET_$(THIS_DESIGN)) -d $(CURDIR) --write-init-reg $@
 
-# the CDC check of the shell: rtl/tests/llrf_shell_cdc (DESIGN=<d>)
+# the CDC check of the shell: platform/marble_zest/tests/llrf_shell_cdc (DESIGN=<d>)
 
 CLEAN += $(MODULE).f llrf_core.f $(MODULE).json $(MODULE)_init_regs.json cordicg_b22.v
 CLEAN_DIRS += $(GEN_DIR)
