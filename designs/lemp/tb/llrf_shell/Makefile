@@ -16,7 +16,7 @@ CUSTOM_SIM_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.json
 # module parameters
 export PARAM_CBUF_AW     := 6
 export PARAM_SIG_BUF_AW  := 6
-include  $(RTL_TESTS_DIR)/cocotb_inc.mk
+include  $(PLATFORM_TESTS_DIR)/cocotb_inc.mk
 
 $(DESIGN_DSP_DIR)/llrf_shell.f: FORCE
 	$(MAKE) -C $(dir $@) $(notdir $@)

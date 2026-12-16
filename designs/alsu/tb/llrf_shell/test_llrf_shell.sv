@@ -1,4 +1,4 @@
-// ALSU's cocotb wrapper of the base shell (rtl/tests/llrf_shell/test_llrf_shell.sv, plus
+// ALSU's cocotb wrapper of the base shell (platform/marble_zest/tests/llrf_shell/test_llrf_shell.sv, plus
 // ALSU's design I/O, designs/alsu/design_pkg.sv): the external permits held on,
 // the ARC detectors permitting, and the ARC detector outputs as ports
 module test_llrf_shell #(

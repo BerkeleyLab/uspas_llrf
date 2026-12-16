@@ -30,8 +30,9 @@ class LLRFShell(LLRFLoop):
             dsp_config (str): Application configuration key (aka FSET),
               in ['LEMP', 'ALSU', 'USPAS', 'AWA']
             wave_samp_per (int): CIC waveform decimation factor
-            design (str): designs/<design> whose register map holds the
-              boot-time registers (default: the base map)
+            design (str or Path): the design (its directory, or its name in
+              designs/) whose register map holds the boot-time registers
+              (default: the base map)
         """
         self.wave_samp_per = wave_samp_per
         self.regs = regmap.load_design(regmap.design_file(design))
@@ -199,7 +200,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-c", "--conf", default="USPAS",
                         help="Configuration key in settings.json")
-    parser.add_argument("-d", "--design", help="designs/<design> register map (default: base map)")
+    parser.add_argument("-d", "--design", help="the design's directory or its name in designs/ (default: base map)")
     parser.add_argument("--write-init-reg",
                         help="Path to write initialization registers json")
     parser.add_argument("--write-verilog-header",

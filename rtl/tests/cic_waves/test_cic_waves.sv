@@ -169,7 +169,7 @@ module test_cic_waves
 
     // ---------------------
     // Read-only address space decoding
-    // Mirrors rtl/core/llrf_shell.sv: registered address, then a
+    // Mirrors platform/marble_zest/llrf_shell.sv: registered address, then a
     // registered data mux. slow_rdata comes out of the slow_bridge dpram
     // one lb_clk after lb_addr, same as cbuf_out, so both fit in the
     // READ_DELAY=3 budget of LocalBusMaster.

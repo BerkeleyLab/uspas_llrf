@@ -33,11 +33,11 @@ platform/marble_zest/soc/**/*/*.o
 *pico.trace
 *.egg-info/
 designs/*/cordicg_b22.v
-rtl/tests/llrf_shell_cdc/llrf_shell_expand.v
+platform/marble_zest/tests/llrf_shell_cdc/llrf_shell_expand.v
 designs/*/llrf_shell_init_regs.json
 designs/*/llrf_shell.json
-rtl/tests/llrf_shell_cdc/llrf_shell_cdc.txt
-rtl/tests/llrf_shell_cdc/llrf_shell_yosys.json
+platform/marble_zest/tests/llrf_shell_cdc/llrf_shell_cdc.txt
+platform/marble_zest/tests/llrf_shell_cdc/llrf_shell_yosys.json
 *.wdb
 *xsim_*.backup.jou
 designs/lemp/interlock/cordicg_b22.v

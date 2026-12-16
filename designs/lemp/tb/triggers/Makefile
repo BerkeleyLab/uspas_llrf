@@ -5,8 +5,8 @@ DUT      = triggers
 COCOTB_TOPLEVEL       = test_$(DUT)
 COCOTB_TEST_MODULES   = test_$(DUT)
 
-include $(RTL_TESTS_DIR)/core_cfg.mk
+include $(PLATFORM_TESTS_DIR)/core_cfg.mk
 VERILOG_SOURCES += $(LOCALBUS_DIR)/localbus_pkg.sv $(CORE_CFG_PKG) $(RTL_CORE_DIR)/llrf_core_pkg.sv $(RTL_CORE_DIR)/llrf_shell_pkg.sv
 VERILOG_SOURCES += $(DESIGNS_DIR)/lemp/$(DUT).sv test_$(DUT).sv
 
-include $(RTL_TESTS_DIR)/cocotb_inc.mk
+include $(PLATFORM_TESTS_DIR)/cocotb_inc.mk

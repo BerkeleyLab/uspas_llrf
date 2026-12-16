@@ -30,7 +30,7 @@ class TB_llrf_shell(TB_llrf_core):
         # boot-time registers of the design whose map the TB reads
         # (designs/<design>/llrf_shell.json), e.g. LEMP has no evcode
         json_dir = Path(regmap_json_path).resolve().parent
-        design = json_dir.name if json_dir.parent.name == 'designs' else None
+        design = json_dir if json_dir.parent.name == 'designs' else None
         llrf = LLRFShell(config, wave_samp_per=wave_samp_per, design=design)
         cocotb.log.info(f'LLRF RX:\n{llrf.rx}')
         cocotb.log.info(f'LLRF TX:\n{llrf.tx}')

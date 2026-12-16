@@ -180,7 +180,7 @@ PLATFORM_BLOCKS = {
     'timing_core': ['evcode', 'evr_oc_delay', 'evr_hb_valid', 'evr_pps_valid', 'evr_oc_valid',
                     'evr_oc_frequency'],
 }
-# the base shell's blocks (rtl/core/llrf_shell.sv): the PLATFORM of a design
+# the base shell's blocks (platform/marble_zest/llrf_shell.sv): the PLATFORM of a design
 # without one (uspas, alsu, awa, pip-ii)
 BASE_PLATFORM = ['rx_chain', 'tx_chain', 'evr', 'timing_core']
 
@@ -635,11 +635,17 @@ def regs_sv(m, source):
 
 
 def design_file(design):
-    """designs/<design>/design.py, or None if the design uses the base map."""
+    """<design>/design.py, or None if the design uses the base map. design
+    is a design's directory, or a design's name in this repository's
+    designs/ (a source tree; an installed core has no designs/ beside it, so
+    a build from one names the directory, step 21b)."""
     if design is None:
         return None
-    assert (DESIGNS_DIR / design).is_dir(), f"unknown design {design}"
-    f = DESIGNS_DIR / design / 'design.py'
+    d = Path(design)
+    if not d.is_dir():
+        d = DESIGNS_DIR / design
+    assert d.is_dir(), f"unknown design {design}"
+    f = d / 'design.py'
     return f if f.exists() else None
 
 
