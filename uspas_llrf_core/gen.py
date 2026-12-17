@@ -203,7 +203,7 @@ def top_v(cfg, w, stamp):
         conn.append(f'.{n}({n})')
     conn += ['.lb_clk(lb_clk)', '.dsp_clk(dsp_clk)']
 
-    params = ['.F_DSP_HZ(F_DSP_HZ)', '.CBUF_AW(CBUF_AW)', '.SIG_BUF_AW(SIG_BUF_AW)',
+    params = ['.CBUF_AW(CBUF_AW)', '.SIG_BUF_AW(SIG_BUF_AW)',
               f'.BUS_AXIL({int(axil)})', f'.AXI_AW({aw})', f'.N_IN({n_in})', f'.AXIS({int(axis)})',
               f".SAMP_IN({cfg['samp_in']})", f".SAMP_OUT({cfg['samp_out']})"]
     plist = ',\n'.join(ports)
@@ -212,7 +212,6 @@ def top_v(cfg, w, stamp):
             f"{n_in} receive channel(s) and {nd} drive(s) on dsp_clk, "
             f"{'AXI-Stream' if axis else 'baseband'}. See rtl/core/llrf_core_flat.sv.\n"
             f"module {TOP} #(\n"
-            f"    parameter integer F_DSP_HZ = {cfg['f_dsp_hz']},\n"
             f"    parameter integer CBUF_AW = 16,\n"
             f"    parameter integer SIG_BUF_AW = {cfg['sig_buf_aw']}\n"
             f") (\n{plist}\n);\n\n"
@@ -236,7 +235,7 @@ def core_file(files, stamp_text, ver):
     return '\n'.join(lines)
 
 
-def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out=4, f_dsp_hz=125_000_000,
+def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out=4,
              bedrock=None, outdir='llrf_core_ip', force=False, argv=None):
     """Write the IP directory; returns its __metadata__."""
     out = Path(outdir)
@@ -260,7 +259,7 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
         raise SystemExit("--samp-out must be twice a power of 2")
     dfile, label = resolve_design(design)
     m = regmap.load_map(str(dfile) if dfile else None)
-    cfg = dict(bus=bus, io=io, n_in=n_in, samp_in=samp_in, samp_out=samp_out, f_dsp_hz=f_dsp_hz,
+    cfg = dict(bus=bus, io=io, n_in=n_in, samp_in=samp_in, samp_out=samp_out,
                axi_aw=w['LB_ADW'] + 2, raw_adc_buf=m.raw_adc_buf, sig_buf_aw=m.sig_buf_aw)
     ver = version()
     cmd = 'uspas-llrf-core gen ' + shlex.join(argv if argv is not None else
@@ -298,17 +297,6 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
     return meta
 
 
-def hz(text):
-    """A frequency in Hz, as an integer or in float notation (250e6): a whole number of Hz."""
-    try:
-        f = float(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f'not a number: {text!r}')
-    if not f.is_integer() or f <= 0:
-        raise argparse.ArgumentTypeError(f'not a positive whole number of Hz: {text!r}')
-    return int(f)
-
-
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     p = argparse.ArgumentParser(prog='uspas-llrf-core gen', description=(__doc__ or '').split('\n\n')[0])
@@ -322,8 +310,6 @@ def main(argv=None):
     p.add_argument('--samp-in', type=int, default=2, help='AXI-Stream samples per beat in (default: 2)')
     p.add_argument('--samp-out', type=int, default=4,
                    help='AXI-Stream samples per beat out, I/Q interleaved (default: 4)')
-    p.add_argument('--f-dsp-hz', type=hz, default=125_000_000,
-                   help='dsp_clk frequency in Hz, e.g. 250000000 or 250e6 (default: 125e6)')
     p.add_argument('--bedrock', help="the guest's bedrock checkout (default: the shipped files)")
     p.add_argument('-o', '--outdir', default=TOP, help=f'output directory (default: {TOP})')
     p.add_argument('-f', '--force', action='store_true', help='write into a non-empty directory')
@@ -339,7 +325,7 @@ def main(argv=None):
             continue
         if not x.startswith(('-o', '--outdir=')):
             stamp_argv.append(x)
-    meta = generate(a.design, a.bus, a.io, a.n_in, a.samp_in, a.samp_out, a.f_dsp_hz, a.bedrock, a.outdir,
+    meta = generate(a.design, a.bus, a.io, a.n_in, a.samp_in, a.samp_out, a.bedrock, a.outdir,
                     a.force, stamp_argv)
     print(f"{a.outdir}: {TOP} ({meta['design']}, {a.bus}, {a.io})")
     for f in meta['bedrock']['differs_from_shipped']:

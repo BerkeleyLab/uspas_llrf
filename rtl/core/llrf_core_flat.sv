@@ -22,7 +22,6 @@
 module llrf_core_flat
     import llrf_core_pkg::*;
 #(
-    parameter integer F_DSP_HZ = 125_000_000,
     parameter integer CBUF_AW = 16,
     parameter integer SIG_BUF_AW = llrf_shell_regmap_pkg::MAP_SIG_BUF_AW,
     parameter integer BUS_AXIL = 1,
@@ -177,7 +176,7 @@ bb_t phs_offset [N_DRIVE];
 logic [PULSE_AW-1:0] pulse_cycle [N_DRIVE];
 always_comb phs_offset = '{default: '0};
 
-llrf_core #(.F_DSP_HZ(F_DSP_HZ), .CBUF_AW(CBUF_AW), .SIG_BUF_AW(SIG_BUF_AW)) core (
+llrf_core #(.CBUF_AW(CBUF_AW), .SIG_BUF_AW(SIG_BUF_AW)) core (
     .lb_clk(lb_clk), .lb_req(lb_req), .lb_rdata(core_rdata),
     .dac_clk(dsp_clk), .evr_clk(dsp_clk), .cfg_dsp(), .cfg_dac(), .cfg_evr(),
     .status_lb_platform('0),

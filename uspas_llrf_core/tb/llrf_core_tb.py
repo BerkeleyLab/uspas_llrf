@@ -17,6 +17,7 @@ scopes of the core's signals (core_scopes, core_loops), raw_adc and the ARC
 detector outputs (arc_test_out, arc_reset_out).
 """
 import logging
+import os
 import random
 from dataclasses import asdict
 from pprint import pformat
@@ -573,11 +574,14 @@ class TB_llrf_core:
 
     async def test_arc_inlk(self):
         """ARC detector test and reset strobes (arc_inlk, D18). Each request
-        drives the outputs for 0.5 s (F_DSP_HZ is scaled down in sim);
+        drives the outputs for 2**ARC_INLK_PULSE_CW dsp_clk cycles (D39): the
+        testbench builds with a short one and exports the same value;
         requests during a pulse are ignored; arc_testing reads the pulse."""
         dut = self.dut
         self.log_banner('ARC test/reset')
-        pulse_clks = int(0.5 * int(dut.F_DSP_HZ.value))
+        cw = os.environ.get('ARC_INLK_PULSE_CW')
+        assert cw, 'build with -DARC_INLK_PULSE_CW=<n> and export ARC_INLK_PULSE_CW=<n>'
+        pulse_clks = 2 ** int(cw)
         widths = []
 
         async def wait_testing(value, max_reads=20):

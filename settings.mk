@@ -1,5 +1,5 @@
 # details see README.md
-# DESGIN in [uspas, alsu, lemp, awa{0,1}, pip-ii, vts]
+# DESIGN in [uspas, alsu, lemp, awa, pip-ii]
 # FSET in [ALSU, USPAS, LEMP, AWA]
 # map from DESIGN to FSET
 DESIGN ?= uspas
@@ -8,10 +8,7 @@ FSET_uspas = USPAS
 FSET_alsu  = ALSU
 FSET_lemp  = LEMP
 FSET_awa   = AWA
-FSET_awa0  = AWA
-FSET_awa1  = AWA
 FSET_pip-ii= AWA
-FSET_vts   = AWA
 
 FSET := $(FSET_$(DESIGN))
 

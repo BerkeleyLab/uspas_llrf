@@ -166,9 +166,7 @@ assign lb_req_0 = '{write: lb_write_0, read: lb_read_0, rvalid: lb_rvalid, prefi
 // uses design_out (ALSU: the external permits and ARC detectors)
 design_pkg::design_in_t  design_in;
 design_pkg::design_out_t design_out;
-llrf_shell #(
-    .F_DSP_HZ       ($rtoi(`DSP_FREQ_MHZ * 1e6))  // arc_inlk pulse timing (A2)
-) llrf_inst (
+llrf_shell llrf_inst (
     .lb_clk         (lb_clk),
     .lb_req         (lb_req_0),
     .lb_rdata       (lb_rdata_0),

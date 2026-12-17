@@ -1,7 +1,6 @@
 """uspas-llrf-core gen (step 19d): the IP directory's files, the stamps, the
 metadata, the C header, the --bedrock difference listing and the argument
 checks. rtl/tests/llrf_core_ip lints and simulates the generated IP."""
-import argparse
 import json
 import shutil
 
@@ -105,10 +104,3 @@ def test_checks(tmp_path):
                     (dict(samp_out=6), 'samp-out'), (dict(design='nonesuch'), 'unknown design')):
         with pytest.raises(SystemExit, match=msg):
             gen.generate(outdir=tmp_path / 'ip', **kw)
-
-
-def test_hz():
-    assert gen.hz('250000000') == gen.hz('250e6') == gen.hz('2.5e8') == 250_000_000
-    for bad in ('fast', '250.5', '0', '-1e6'):
-        with pytest.raises(argparse.ArgumentTypeError):
-            gen.hz(bad)

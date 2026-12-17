@@ -1,10 +1,17 @@
 `default_nettype none
 
+// The test/reset pulse lasts 2**ARC_INLK_PULSE_CW clk cycles: 2**27 is
+// 1.07 s at 125 MHz (0.54 s at 250 MHz, 1.42 s at 94 MHz). It only needs to
+// be long enough for the ARC detectors to act on it, so it does not follow
+// the clock frequency. Testbenches shorten it (-DARC_INLK_PULSE_CW=10).
+`ifndef ARC_INLK_PULSE_CW
+`define ARC_INLK_PULSE_CW 27
+`endif
+
 module arc_inlk
     import llrf_core_pkg::*;
 #(
-    parameter N_CH = 3,
-    parameter F_CLK=125_000_000  // clk frequency [Hz], sets the 0.5 s test/reset pulse
+    parameter N_CH = 3
 ) (
     input wire          clk,
     input wire arc_cfg_t     cfg,
@@ -32,11 +39,8 @@ assign permit_latch_out = permit_latch_r;
 assign permit_sum_out = & ( ~cfg.permit_mask[N_CH-1:0] | permit_latch_r);
 assign permit_raw_out = permit_rbk;
 
-localparam real ASSERT_TIME_S = 0.5; // 0.5 seconds
-localparam MAX_COUNT = $rtoi(ASSERT_TIME_S*F_CLK);
-localparam CW = $clog2(MAX_COUNT);
+localparam integer CW = `ARC_INLK_PULSE_CW;
 logic [CW-1:0] counter=0;
-localparam integer COUNT_LAST = MAX_COUNT-1;  // sliced below: no parameter-width cast, which sv2v keeps
 
 logic testing=1'b0;
 logic [N_CH:0] reset_test_mask_r=0;
@@ -47,12 +51,8 @@ assign testing_out = testing;
 always_ff @(posedge clk) begin
   permit_rbk <= dev_permit_in;
   if (testing) begin
-    if (counter == COUNT_LAST[CW-1:0]) begin
-      testing <= 1'b0;
-      counter <= 0;
-    end else begin
-      counter <= counter + 1;
-    end
+    counter <= counter + 1;  // wraps to 0 at the end of the pulse
+    if (&counter) testing <= 1'b0;
   end else begin
     if (cfg.test_stb | cfg.reset_arc_dev) begin
       // Ignore test_mask if reset requested

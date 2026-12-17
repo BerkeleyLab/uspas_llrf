@@ -10,7 +10,6 @@ module llrf_shell
     import llrf_shell_pkg::*;
     import llrf_shell_regmap_pkg::*;
 #(
-    parameter integer F_DSP_HZ = 125_000_000,  // dsp_clk frequency, sets the arc_inlk 0.5 s pulse
     parameter integer CBUF_DW = 24,
     parameter integer CBUF_AW = 16,
     parameter integer SIG_BUF_AW = MAP_SIG_BUF_AW  // buffer depth; at most the map's windows (sim: less)
@@ -74,7 +73,6 @@ generate for (ch = 0; ch < N_DRIVE; ch = ch + 1) begin: gen_drive
 end endgenerate
 
 llrf_core #(
-    .F_DSP_HZ   (F_DSP_HZ),
     .CBUF_DW    (CBUF_DW),
     .CBUF_AW    (CBUF_AW),
     .SIG_BUF_AW (SIG_BUF_AW)
