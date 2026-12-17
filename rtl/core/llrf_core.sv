@@ -11,7 +11,6 @@ module llrf_core
     import llrf_core_pkg::*;
     import llrf_shell_regmap_pkg::*;
 #(
-    parameter integer F_DSP_HZ = 125_000_000,  // dsp_clk frequency, sets the arc_inlk 0.5 s pulse
     parameter integer CBUF_DW = 24,
     parameter integer CBUF_AW = 16,
     parameter integer SIG_BUF_AW = MAP_SIG_BUF_AW,  // buffer depth; at most the map's windows (sim: less)
@@ -221,7 +220,6 @@ assign cic_cfg = '{
     dsp_tag:         cfg_dsp.dsp_tag
 };
 diag #(
-    .F_DSP_HZ        (F_DSP_HZ),
     .CBUF_DW         (CBUF_DW),
     .CBUF_AW         (CBUF_AW),
     .SIG_BUF_AW      (SIG_BUF_AW),

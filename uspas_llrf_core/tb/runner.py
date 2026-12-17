@@ -13,8 +13,10 @@ from pathlib import Path
 from .. import gen, sources
 
 TOP = gen.TOP
-# small buffers, and a slow F_DSP_HZ for the ARC detector's 0.5 s pulses
-PARAMETERS = dict(CBUF_AW=6, SIG_BUF_AW=6, F_DSP_HZ=2000)
+# small buffers, and a short ARC detector pulse (2**10 dsp_clk cycles; 2**27
+# in hardware), whose width test_arc_inlk reads from the environment
+PARAMETERS = dict(CBUF_AW=6, SIG_BUF_AW=6)
+ARC_INLK_PULSE_CW = 10
 BUILD_ARGS = ['--timing', '-Wno-width', '-Wno-pinmissing']
 
 
@@ -63,11 +65,13 @@ def run(design='core_only', ip=None, build_dir='llrf_core_tb', sim='verilator', 
     runner.build(
         sources=[VerilatorControlFile(ip / 'rtl' / sources.LINT_WAIVERS), *srcs],
         includes=incs, hdl_toplevel=TOP, parameters=PARAMETERS, build_args=BUILD_ARGS,
+        defines={'ARC_INLK_PULSE_CW': ARC_INLK_PULSE_CW},
         build_dir=build_dir / 'sim_build', timescale=('1ns', '1ps'), waves=waves)
     results = runner.test(
         test_module='uspas_llrf_core.tb.test_llrf_core', hdl_toplevel=TOP, testcase=testcase,
         test_dir=build_dir, results_xml=str(build_dir / 'results.xml'), waves=waves, seed=seed,
-        extra_env={'LLRF_CORE_IP': str(ip), 'LLRF_CORE_DESIGN': str(dfile)})
+        extra_env={'LLRF_CORE_IP': str(ip), 'LLRF_CORE_DESIGN': str(dfile),
+                   'ARC_INLK_PULSE_CW': str(ARC_INLK_PULSE_CW)})
     _, failed = get_results(results)
     cases = ET.parse(results).getroot().iter('testcase')
     ran = [c for c in cases if c.find('skipped') is None]

@@ -16,8 +16,10 @@ CUSTOM_SIM_DEPS += $(DESIGN_DSP_DIR)/llrf_shell.json
 # module parameters
 export PARAM_CBUF_AW     := 6
 export PARAM_SIG_BUF_AW  := 6
-# arc_inlk 0.5 s pulse = 1000 dsp_clk cycles in sim
-export PARAM_F_DSP_HZ    := 2000
+# arc_inlk's test/reset pulse: 2**10 dsp_clk cycles in sim (2**27 in
+# hardware); test_arc_inlk reads the width from the environment
+export ARC_INLK_PULSE_CW := 10
+COMPILE_ARGS    += -DARC_INLK_PULSE_CW=$(ARC_INLK_PULSE_CW)
 include  $(PLATFORM_TESTS_DIR)/cocotb_inc.mk
 
 $(DESIGN_DSP_DIR)/llrf_shell.f: FORCE

@@ -7,7 +7,6 @@
 module diag
     import llrf_core_pkg::*;
 #(
-    parameter integer F_DSP_HZ = 125_000_000,  // sets the arc_inlk 0.5 s pulse
     parameter integer CBUF_DW = 24,
     parameter integer CBUF_AW = 16,
     parameter integer SIG_BUF_AW = 12,
@@ -323,7 +322,7 @@ wire [2:0] arc_permit_raw;
 wire [2:0] arc_permit_latch;
 wire arc_permit_sum;
 wire arc_testing;
-arc_inlk #(.N_CH(3), .F_CLK(F_DSP_HZ)) arc (
+arc_inlk #(.N_CH(3)) arc (
     .clk              (dsp_clk),
     .cfg              (arc_cfg),
     .dev_permit_in    (arc_permit_in),
