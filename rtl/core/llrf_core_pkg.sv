@@ -108,7 +108,7 @@ package llrf_core_pkg;
 
     typedef struct packed {
         logic       fast_permit;   // to RF drive control and the master interlock PLC
-        logic       evg_permit;    // to the EVG
+        logic [N_DRIVE-1:0] drive_enable;  // per loop: soft_driveN_enable & drive_arm & the permits (ALSU: to the EVG)
         logic       hpa_permit;    // to the HPA (oscillation protection)
         logic [2:0] arc_test;      // to the ARC detectors: self-test
         logic       arc_reset;     //   and remote reset

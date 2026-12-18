@@ -87,11 +87,11 @@ module llrf_core_flat
     input wire                      slow_permit,
     input wire [2:0]                arc_permit,
     output wire                     fast_permit,
-    output wire                     evg_permit,
+    output wire [N_DRIVE-1:0]       drive_enable,   // per loop: soft_driveN_enable & drive_arm & the permits
     output wire                     hpa_permit,
     output wire [2:0]               arc_test,
     output wire                     arc_reset,
-    input wire [N_DRIVE-1:0]        drive_arm,
+    input wire [N_DRIVE-1:0]        drive_arm,      // ANDed with soft_driveN_enable; tie high if unused
     output wire [N_DRIVE-1:0]       pulse_dval
 );
 
@@ -169,8 +169,8 @@ end
 permit_in_t permit_in;
 permit_out_t permit_out;
 assign permit_in = '{drive_permit: drive_permit, slow_permit: slow_permit, arc_permit: arc_permit};
-assign {fast_permit, evg_permit, hpa_permit, arc_test, arc_reset} =
-    {permit_out.fast_permit, permit_out.evg_permit, permit_out.hpa_permit, permit_out.arc_test, permit_out.arc_reset};
+assign {fast_permit, drive_enable, hpa_permit, arc_test, arc_reset} =
+    {permit_out.fast_permit, permit_out.drive_enable, permit_out.hpa_permit, permit_out.arc_test, permit_out.arc_reset};
 
 bb_t phs_offset [N_DRIVE];
 logic [PULSE_AW-1:0] pulse_cycle [N_DRIVE];

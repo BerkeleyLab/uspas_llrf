@@ -127,8 +127,9 @@ async def test_sssb(dut):
 @cocotb.test(timeout_time=100, timeout_unit='us')
 async def test_dac_permit(dut):
     """Any latched interlock turns both drives off at once; with none latched,
-    a fiducial rising edge re-arms each drive from soft_driveN_enable (a
-    changed enable takes effect at the next fiducial)."""
+    wave_trig re-arms each drive from soft_driveN_enable. The core ANDs the
+    live enable too: clearing it turns the drive off at once, setting it
+    turns the drive on at the next wave_trig."""
     tb = TB_llrf_shell(dut, f_config='LEMP', regmap_json_path='../../llrf_shell.json')
     await tb.write_init_regs()  # CW, both enables 1, armed
     await tb.lb.write_reg('wave_trig_sel', int(WaveTrigSel.Software))
@@ -143,7 +144,7 @@ async def test_dac_permit(dut):
     assert await drive_on() == [0, 0]
     dut.intlk_latch_in.value = 0
     await ClockCycles(dut.dsp_clk, 100)
-    assert await drive_on() == [0, 0], "re-armed without a fiducial"
+    assert await drive_on() == [0, 0], "re-armed without a trigger"
     dut.intlk_latch_in.value = 0b1
     await tb.soft_trigger(20)
     assert await drive_on() == [0, 0], "re-armed while latched"
@@ -151,10 +152,11 @@ async def test_dac_permit(dut):
     await tb.soft_trigger(20)
     assert await drive_on() == [1, 1]
     await tb.lb.write_reg('soft_drive1_enable', 0)
-    assert await drive_on() == [1, 1], "enable applied before the fiducial"
+    assert await drive_on() == [1, 0], "cleared enable not applied at once"
     await tb.soft_trigger(20)
     assert await drive_on() == [1, 0]
     await tb.lb.write_reg('soft_drive1_enable', 1)
+    assert await drive_on() == [1, 0], "set enable applied before the trigger"
     await tb.soft_trigger(20)
     assert await drive_on() == [1, 1]
 

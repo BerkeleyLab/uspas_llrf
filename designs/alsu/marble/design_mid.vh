@@ -16,7 +16,7 @@ assign PMOD1[3]   = design_out.arc_reset;
 // PMOD2: FO board (the fast permit to RF drive control and to the PLC)
 assign PMOD2[3] = design_out.fast_permit;
 assign PMOD2[2] = design_out.fast_permit;
-assign PMOD2[1] = design_out.evg_permit;
+assign PMOD2[1] = design_out.drive_enable[0];  // to the EVG
 assign PMOD2[0] = design_out.hpa_permit;
 
 // --------------------------------------------------------------

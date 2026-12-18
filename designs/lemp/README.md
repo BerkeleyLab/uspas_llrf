@@ -9,7 +9,7 @@ This directory contains the DSP configuration and static register mapping for th
   - one master trigger, as in the other designs (plan D27): `wave_trig_sel` alone selects the source of `wave_trig`. EVR (3), the LEMP operating mode, selects the EVR trigger of `timing_core_local.v`: after each fiducial (event 1) it fires once if accelerate (151) or standby (152) came within the window (`event_sel` 151: accelerate, else standby; 152: standby only), and `wave_trig` follows it by that mode's delay (`trig_acc_delay`, `trig_stb_delay`); `trigger_delay` delays every source;
   - four PMOD triggers (`triggers.sv`, `trig_N_width`/`trig_N_delay` as `cfg_dsp.trig[N]`, `trig_enables`), one-shots restarted by `wave_trig` and firing `trig_N_delay` after it; an interlock latch stops trigger 0 (modulator);
   - per-loop phase shift `loopN_phs_shift` from `loopN_phs_shift_delay` dsp clocks into the pulse to its end, at clock resolution whatever `pulse_res_shift` is (D28);
-  - the DAC permit latch: any latched interlock (`intlk_latch_in`) turns both drives off; `wave_trig` re-arms them from `soft_driveN_enable`;
+  - the DAC permit latch: any latched interlock (`intlk_latch_in`) turns both drives off; `wave_trig` re-arms them from `soft_driveN_enable` (the core also ANDs the live enable: clearing it turns the drive off at once);
   - SSSB control (`sssb_rf_switch`, `sssb_rst`, inverted outputs; `sssb_alarm`, `sssb_rf_status` status);
   - `timing_core_local.v` (event codes 151, 152, 1, 10 to `evr_events`, their rates as `evr_frequency_event1..4`; the EVR trigger from `fiducial_int_gen.v`; rates counted on `dsp_clk`, gated by the events).
 - **Interlock** (`interlock/`, plan step 9d): `interlock_wrapper`, moved from the LEMP branch (D23), monitors klystron reflected amplitude, beam voltage and current, the EPICS and admin watchdogs and the modulator status, and gives the latched interlocks (`intlk_latch_in` of the shell). It stays newad, on localbus segment 2, with its own `interlock_wrapper.json`; the top level (step 9e) instantiates it next to the shell. See `interlock/README.md`.
@@ -55,7 +55,7 @@ flowchart LR
   - A `wave_trig` during a pulse ends it and starts a new one, `trig_N_delay` after the new trigger.
   - `trig_N_width` = 0 gives no pulse.
   - These fix three quirks of the LEMP branch's `triggers.v`: width 0 left the output high, enabling fired once without a trigger, and a trigger during a pulse stretched it.
-- **DAC permit latch:** any latched interlock (`intlk_latch_in` from `interlock_wrapper`, plan step 9d) turns both drives off at once. The next `wave_trig` re-arms them from `soft_driveN_enable`, so a changed enable also takes effect at the next trigger.
+- **DAC permit latch:** any latched interlock (`intlk_latch_in` from `interlock_wrapper`, plan step 9d) turns both drives off at once. The next `wave_trig` re-arms them from `soft_driveN_enable`. The core also ANDs the live `soft_driveN_enable` into the drive permit (D40), so clearing an enable turns its drive off at once, and setting it turns the drive on at the next trigger.
 - **Rates:** `evr_frequency_event1..4` (the four event codes), `acc_cycles` and `stb_cycles` (the accelerate and standby triggers). They are counted on `dsp_clk`, gated by the events, and read as status words.
 
 ---

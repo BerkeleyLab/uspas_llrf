@@ -46,3 +46,9 @@ async def test_buf_delay(dut):
 async def test_sin_phase_snapshot(dut):
     tb = TB_llrf_shell(dut, f_config='USPAS', regmap_json_path='../../llrf_shell.json')
     await tb.test_sin_phase_snapshot()
+
+
+@cocotb.test(timeout_time=100, timeout_unit='us')
+async def test_soft_drive_enable(dut):
+    tb = TB_llrf_shell(dut, f_config='USPAS', regmap_json_path='../../llrf_shell.json')
+    await tb.test_soft_drive_enable(status=False)  # no lb_prefill in test_llrf_shell.sv

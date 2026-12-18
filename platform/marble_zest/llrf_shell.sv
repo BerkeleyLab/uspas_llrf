@@ -101,7 +101,7 @@ llrf_core #(
     .wave_trig          (wave_trig),
     .permit_in          (permit_in),
     .permit_out         (permit_out),
-    .drive_arm          ({cfg_dsp.soft_drive1_enable, cfg_dsp.soft_drive0_enable}),
+    .drive_arm          ('1),  // no arm of its own: soft_driveN_enable and the permits
     .phs_offset         (phs_offset),
     .pulse_dval         (),
     .pulse_cycle        ()
