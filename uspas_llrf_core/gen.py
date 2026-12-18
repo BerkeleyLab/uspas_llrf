@@ -215,7 +215,7 @@ def top_v(cfg, w, stamp):
         conn.append(f'.{n}({n})')
     conn += ['.lb_clk(lb_clk)', '.dsp_clk(dsp_clk)']
 
-    params = ['.CBUF_AW(CBUF_AW)', '.SIG_BUF_AW(SIG_BUF_AW)',
+    params = ['.CBUF_AW(CBUF_AW)', '.SIG_BUF_AW(SIG_BUF_AW)', '.LB_RD_PIPE(LB_RD_PIPE)',
               f'.BUS_AXIL({int(axil)})', f'.AXI_AW({aw})', f'.N_IN({n_in})', f'.AXIS({int(axis)})',
               f".SAMP_IN({cfg['samp_in']})", f".SAMP_OUT({cfg['samp_out']})"]
     plist = ',\n'.join(ports)
@@ -225,7 +225,9 @@ def top_v(cfg, w, stamp):
             f"{'AXI-Stream' if axis else 'baseband'}. See rtl/core/llrf_core_flat.sv.\n"
             f"module {TOP} #(\n"
             f"    parameter integer CBUF_AW = {cfg['cbuf_aw']},\n"
-            f"    parameter integer SIG_BUF_AW = {cfg['sig_buf_aw']}\n"
+            f"    parameter integer SIG_BUF_AW = {cfg['sig_buf_aw']},\n"
+            f"    parameter integer LB_RD_PIPE = 1  // read cycles the readback adds (D46): "
+            f"{'internal' if axil else 'the localbus master holds lb_read 3 + LB_RD_PIPE cycles'}\n"
             f") (\n{plist}\n);\n\n"
             f"llrf_core_flat #(\n    " + ',\n    '.join(params) + "\n) flat (\n    "
             + ',\n    '.join(sorted(conn)) + "\n);\n\nendmodule\n\n`default_nettype wire\n")
