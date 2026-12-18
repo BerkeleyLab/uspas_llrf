@@ -31,20 +31,24 @@ module loops
     output bb_t           phs_setpoint_mod [N_DRIVE],  // the modulation (tables, sinusoid)
     output logic [DWBB:0]       sin_phase [N_DRIVE],         // each loop's sinusoid phase
 
-    // localbus: modulation tables
+    // localbus: modulation and feed-forward tables
     input wire            lb_clk,
     input wire [MOD_AW-1:0]   lb_addr,
     input wire [DWBB-1:0]     lb_wdata,
     input wire [N_DRIVE-1:0]  wr_amp_mod,
     input wire [N_DRIVE-1:0]  wr_phs_mod,
     output logic [31:0]         rd_amp_mod [N_DRIVE],
-    output logic [31:0]         rd_phs_mod [N_DRIVE]
+    output logic [31:0]         rd_phs_mod [N_DRIVE],
+    input wire [N_DRIVE-1:0]  wr_amp_ff,
+    input wire [N_DRIVE-1:0]  wr_phs_ff,
+    output logic [31:0]         rd_amp_ff [N_DRIVE],
+    output logic [31:0]         rd_phs_ff [N_DRIVE]
 );
 
 genvar n;
 generate for (n = 0; n < N_DRIVE; n = n + 1) begin: gen_loops
     wire signed [14:0] err_amp, err_phs;
-    wire [DWBB-1:0] lb_rdata_amp_mod, lb_rdata_phs_mod;
+    wire [DWBB-1:0] lb_rdata_amp_mod, lb_rdata_phs_mod, lb_rdata_amp_ff, lb_rdata_phs_ff;
     loop_ctrl #(.EW(15)) loop_ctrl (
         .dsp_clk          (dsp_clk),
         .dsp_reset        (dsp_reset),
@@ -77,10 +81,16 @@ generate for (n = 0; n < N_DRIVE; n = n + 1) begin: gen_loops
         .lb_write_amp_mod (wr_amp_mod[n]),
         .lb_write_phs_mod (wr_phs_mod[n]),
         .lb_rdata_amp_mod (lb_rdata_amp_mod),
-        .lb_rdata_phs_mod (lb_rdata_phs_mod)
+        .lb_rdata_phs_mod (lb_rdata_phs_mod),
+        .lb_write_amp_ff  (wr_amp_ff[n]),
+        .lb_write_phs_ff  (wr_phs_ff[n]),
+        .lb_rdata_amp_ff  (lb_rdata_amp_ff),
+        .lb_rdata_phs_ff  (lb_rdata_phs_ff)
     );
     assign rd_amp_mod[n] = {{(32-DWBB){lb_rdata_amp_mod[DWBB-1]}}, lb_rdata_amp_mod};
     assign rd_phs_mod[n] = {{(32-DWBB){lb_rdata_phs_mod[DWBB-1]}}, lb_rdata_phs_mod};
+    assign rd_amp_ff[n] = {{(32-DWBB){lb_rdata_amp_ff[DWBB-1]}}, lb_rdata_amp_ff};
+    assign rd_phs_ff[n] = {{(32-DWBB){lb_rdata_phs_ff[DWBB-1]}}, lb_rdata_phs_ff};
 
     data_xdomain #(.size(30)) loop_err_xdomain (
         .clk_in   (dsp_clk),

@@ -2,7 +2,7 @@
 uspas_llrf_core.model.dsp.PIController, the model uspas_llrf.app.bode uses:
 bit-accurate on every clock, and the impulse response in closed form, which
 checks LATENCY and C(z) = z**-LATENCY (Kp + Ki / (1 - z**-1)) / 2**EW; the
-amplitude clamp and its anti-windup."""
+amplitude clamp and its anti-windup; the feed-forward."""
 import random
 
 import cocotb
@@ -13,8 +13,8 @@ from uspas_llrf_core.model.dsp import PIController
 
 KW, EW = PIController.KW, PIController.EW
 SMAX, SMIN = (1 << KW - 1) - 1, -(1 << KW - 1)
-INPUTS = ['reset', 'enable', 'kp', 'ki', 'setpoint', 'measured', 'max_out']
-SIGNED = ('kp', 'ki', 'setpoint', 'measured', 'max_out')
+INPUTS = ['reset', 'enable', 'kp', 'ki', 'setpoint', 'measured', 'max_out', 'ff']
+SIGNED = ('kp', 'ki', 'setpoint', 'measured', 'max_out', 'ff')
 
 
 class TB:
@@ -57,19 +57,19 @@ class TB:
                 exp = []
                 for m in models:
                     m.kp, m.ki, m.max_out = ins['kp'], ins['ki'], ins['max_out']
-                    exp.append(m.step(ins['setpoint'], ins['measured'], ins['enable'], ins['reset']))
+                    exp.append(m.step(ins['setpoint'], ins['measured'], ins['enable'], ins['reset'], ins['ff']))
                 assert got == tuple(exp), f'clock {k}: (amp, phs) drive {got}, model {tuple(exp)}, inputs {ins}'
 
 
 @cocotb.test()
 async def test_random(dut):
-    """Random gains, setpoints, measurements, enable, reset and drive
-    limits, including errors large enough to clip to EW bits, phase errors
-    that wrap and drives held by the clamp."""
+    """Random gains, setpoints, measurements, enable, reset, drive limits
+    and feed-forward, including errors large enough to clip to EW bits,
+    phase errors that wrap and drives held by the clamp."""
     rng = random.Random(1)
     tb = TB(dut)
     models = [PIController(wrap=False), PIController(wrap=True)]
-    state = dict(kp=0, ki=0, enable=0, reset=0, setpoint=0, measured=0, max_out=SMAX)
+    state = dict(kp=0, ki=0, enable=0, reset=0, setpoint=0, measured=0, max_out=SMAX, ff=0)
 
     def stimulus(k):
         if k % 200 == 0:
@@ -78,6 +78,8 @@ async def test_random(dut):
         if rng.random() < 0.01:
             state['enable'] = 1 - state['enable']
         state['reset'] = int(rng.random() < 0.005)
+        if rng.random() < 0.02:  # a feed-forward step, often to zero
+            state['ff'] = rng.choice([0, rng.randint(SMIN, SMAX), rng.randint(-3000, 3000)])
         if rng.random() < 0.05:  # a jump, often beyond the EW-bit clip
             state['setpoint'] = rng.randint(SMIN, SMAX)
         state['measured'] = max(SMIN, min(SMAX, state['setpoint'] + rng.randint(-40000, 40000)
@@ -126,3 +128,23 @@ async def test_windup(dut):
     assert left is not None and left <= PIController.LATENCY + 2, f'drive left the clamp after {left} clocks'
     await tb.run(4, models, lambda k: dict(enable=0, setpoint=-20000))
     assert tb.log[-1][0] == -5000, f'open-loop drive {tb.log[-1][0]}, expected -5000'
+
+
+@cocotb.test()
+async def test_feedforward(dut):
+    """The feed-forward reaches both drives one clock after it enters, in
+    open and closed loop, and the amplitude clamp covers it."""
+    tb = TB(dut)
+    models = [PIController(wrap=False), PIController(wrap=True)]
+    await tb.reset()
+    tb.set(kp=0, ki=0, enable=0, setpoint=1000, measured=1000, max_out=SMAX, ff=0)
+    await tb.run(4, models)
+    for enable, base in ((0, 1000), (1, 0)):
+        await tb.run(3, models, lambda k: dict(enable=enable, ff=0))
+        start = len(tb.log)
+        await tb.run(3, models, lambda k: dict(ff=2500))
+        assert [a for a, _ in tb.log[start:]] == [base + 2500] * 3, f'enable {enable}: {tb.log[start:]}'
+        await tb.run(2, models, lambda k: dict(ff=0, max_out=3000 - base))
+        await tb.run(2, models, lambda k: dict(ff=6000))
+        assert tb.log[-1][0] == 3000 - base, f'enable {enable}: clamp {tb.log[-1]}'
+        await tb.run(2, models, lambda k: dict(ff=0, max_out=SMAX))

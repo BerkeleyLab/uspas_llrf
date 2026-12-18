@@ -42,6 +42,7 @@ package llrf_core_pkg;
     localparam int PULSE_AW = 32;  // loop_ctrl pulse counter
     localparam int PULSE_RW = 4;   // loop_ctrl pulse resolution shift
     localparam int MOD_AW = 14;    // loop_ctrl modulation table depth 2^MOD_AW
+    localparam int FF_AW = 12;     // loop_ctrl feed-forward table depth 2^FF_AW (D45)
 
     // cic_waves' control registers, built by the core from registers that
     // keep their own names (wave_samp_per, chan_keep, cic_base_period,

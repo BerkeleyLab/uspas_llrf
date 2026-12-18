@@ -42,6 +42,8 @@ from ..utils import clip_int, dsp_config, wrap_phase
 class TB_llrf_core:
     raw_adc = False  # the map has the raw ADC buffers and the ADC min/max (the shell's)
     loop_delay = 0  # dsp clocks of delay in the loopback (converters, cables): test_loop_settling
+    LOOP_LATENCY = 45  # the core's own loop delay, dsp clocks (doc/loop_latency.md)
+    FF_LATENCY = 24    # feed-forward entry (pulse_idx) to the drive, dsp clocks (loop_ctrl)
     loop_disturb = 0j  # added to the looped-back drive: test_loop_settling
     design = CORE_ONLY  # the design file of the IP's register map (the model's boot-time registers)
 
@@ -465,6 +467,79 @@ class TB_llrf_core:
                    step=settle(step, int(moved[0]) if len(moved) else 0), disturbance=settle(dist, t_dist),
                    peak=float(np.max(np.abs(dist[t_dist:] - final)) / self.amp_exp))
         cocotb.log.warning(f"loop settling, loop_delay {self.loop_delay}, gain x{gain}, tol {tol}: {res}")
+        return res
+
+    async def measure_pulse_feedforward(self, loop='loop0', res_shift=0, high=3600, tol=1e-3, cw=8000):
+        """Closed loop in pulse mode on the loopback (loop_delay clocks of
+        delay), at test_close_loop's gains (doc/loop_latency.md, D45): one
+        pulse with the feed-forward tables empty, then one with the drive
+        the loop holds in CW (amplitude and phase, dsp_core's drive_amp and
+        drive_phs after cw clocks, before the pulses) in every entry, one
+        entry per 2**res_shift clocks. The PI starts each pulse cleared (D44). The
+        setpoint profile (the modulation tables) holds the setpoints at what
+        is measured with no field (amplitude 0, and the phase the receive
+        CORDIC gives for no field) until the feed-forward's field reaches
+        the PI (FF_LATENCY + loop_delay + the receive CORDIC's 21 clocks,
+        less the setpoint path's 4; rounded up to table entries), so the PI
+        does not integrate the error of a field still on its way. Returns
+        the clocks from the pulse's start until the feedback channel stays
+        within tol of its final value, without and with the feed-forward
+        (None if not within the pulse), and the entries."""
+        dut, n = self.dut, int(loop[-1])
+        amp_setp, phs_setp = self.llrf.calc_close_loop_setp(self.amp_exp, self.phs_exp)
+        regs = dict(amp_setpoint=amp_setp, phs_setpoint=phs_setp, Kp_amp=2000, Kp_phs=5000, Ki_amp=100, Ki_phs=500)
+        for name, val in regs.items():
+            setattr(self.llrf.init_regs, f'{loop}_{name}', val)
+        self.set_dac_drive_sel(loop)
+        await self.write_init_regs()
+        mask = (1 << 18) - 1
+        n_ent = (high >> res_shift) + 2
+        n_hold = -(-(self.FF_LATENCY + self.loop_delay + 21 - 4) >> res_shift)
+        for ix in range(n_hold):
+            await self.lb.write_reg(f'{loop}_amp_mod', -int(amp_setp) & mask, ix)
+            await self.lb.write_reg(f'{loop}_phs_mod', -int(phs_setp) & mask, ix)
+        for name, val in {f'{loop}_mod_len': n_hold, f'{loop}_amp_mod_enable': 1, f'{loop}_phs_mod_enable': 1,
+                          'wave_trig_sel': int(WaveTrigSel.Software), 'trigger_delay': 0,
+                          f'{loop}_pulse_start': 0, f'{loop}_pulse_high_len': high,
+                          f'{loop}_pulse_res_shift': res_shift, f'drv{n}_pulse_mode': 1,
+                          f'{loop}_amp_reset': 0, f'{loop}_phs_reset': 0,
+                          f'{loop}_amp_enable': 1, f'{loop}_phs_enable': 1}.items():
+            await self.lb.write_reg(name, val)
+        await ClockCycles(dut.dsp_clk, 50)
+        lc = self.core_sig('gen_loops')[n].loop_ctrl
+        await self.lb.write_reg(f'drv{n}_pulse_mode', 0)
+        await ClockCycles(dut.dsp_clk, cw)
+        entries = (lc.feedback.drive_amp.value.to_signed(), lc.feedback.drive_phs.value.to_signed())
+        for ix in range(n_ent):
+            await self.lb.write_reg(f'{loop}_amp_ff', 0, ix)
+            await self.lb.write_reg(f'{loop}_phs_ff', 0, ix)
+        await self.lb.write_reg(f'drv{n}_pulse_mode', 1)
+        while int(lc.pulse_gen.counting.value):  # a pulse from the previous trigger selection
+            await RisingEdge(dut.dsp_clk)
+        # The phase of no field is not 0: hold the phase setpoint at what is measured then
+        await ClockCycles(dut.dsp_clk, self.loop_delay + 100)
+        phs0 = lc.feedback.phs_measured.value.to_signed()
+        for ix in range(n_hold):
+            await self.lb.write_reg(f'{loop}_phs_mod', (phs0 - int(phs_setp)) & mask, ix)
+        settles = []
+        for ff in (False, True):
+            rec = cocotb.start_soon(self.record_loop(loop, high + 400))
+            await ClockCycles(dut.dsp_clk, 10)
+            await self.lb.write_reg('soft_trigger', 1)
+            rx, drv, _ = await rec
+            stop = int(np.nonzero(np.abs(drv))[0][-1]) + 1
+            start, end = stop - high, stop - 50
+            final = rx[end - 250:end].mean()
+            bad = np.nonzero(np.abs(rx[start:end] - final) > tol * abs(final))[0]
+            settles.append(int(bad[-1]) + 1 if len(bad) and bad[-1] + 1 < end - start - 250 else
+                           0 if not len(bad) else None)
+            if not ff:
+                for ix in range(n_ent):
+                    await self.lb.write_reg(f'{loop}_amp_ff', entries[0] & mask, ix)
+                    await self.lb.write_reg(f'{loop}_phs_ff', entries[1] & mask, ix)
+                assert (await self.lb.read_reg(f'{loop}_amp_ff', 1)) & mask == entries[0] & mask
+        res = dict(no_ff=settles[0], ff=settles[1], entries=entries)
+        cocotb.log.info(f"pulse feed-forward, loop_delay {self.loop_delay}, tol {tol}: {res}")
         return res
 
     async def trip_fast_interlock(self):

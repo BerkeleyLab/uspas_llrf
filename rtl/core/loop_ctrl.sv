@@ -28,7 +28,13 @@
 // setpoints reach dsp_core, so the PI never integrates the error against
 // the setpoint from before the pulse; and the
 // amplitude drive is clamped to +-max_amp_setpoint in closed loop as in
-// open loop (pi_scalar, with anti-windup). err_amp/err_phs are exported
+// open loop (pi_scalar, with anti-windup).
+// Two feed-forward tables (amplitude, phase; FF_AW deep, D45), read at the
+// same pulse_idx while the pulse is on and idx < 2^FF_AW, are added to the
+// PI controllers' outputs in open and closed loop (a table of zeros, the
+// boot state, adds nothing). Entry k reaches drive_i/q 24 dsp clocks after
+// pulse_idx = k: the table read, its output register, pi_scalar's sum
+// register and tx_cordic (21). err_amp/err_phs are exported
 // for design hooks such as ALSU's phase_ramp. The registers come as one
 // loop_cfg_t (cfg_dsp.loop[n]); cfg.adc_chan selects field_i/q outside.
 module loop_ctrl
@@ -74,7 +80,12 @@ module loop_ctrl
     input wire lb_write_amp_mod,
     input wire lb_write_phs_mod,
     output logic [DWBB-1:0] lb_rdata_amp_mod,
-    output logic [DWBB-1:0] lb_rdata_phs_mod
+    output logic [DWBB-1:0] lb_rdata_phs_mod,
+    // feed-forward table localbus port (same address and data)
+    input wire lb_write_amp_ff,
+    input wire lb_write_phs_ff,
+    output logic [DWBB-1:0] lb_rdata_amp_ff,
+    output logic [DWBB-1:0] lb_rdata_phs_ff
 );
 
 // ---------------------------------------------------------------------------
@@ -111,6 +122,34 @@ dpram #(.aw(MOD_AW), .dw(DWBB)) phs_mod_ram (
     .douta (lb_rdata_phs_mod),
     .clkb (dsp_clk), .addrb (pulse_idx[MOD_AW-1:0]), .doutb (phs_mod)
 );
+
+// ---------------------------------------------------------------------------
+// Feed-forward tables
+// ---------------------------------------------------------------------------
+localparam [FF_AW:0] FF_SIZE = 1 << FF_AW;
+wire in_ff = pulse_dval && (pulse_idx < FF_SIZE);
+
+wire signed [DWBB-1:0] amp_ff, phs_ff;
+dpram #(.aw(FF_AW), .dw(DWBB)) amp_ff_ram (
+    .clka (lb_clk), .addra (lb_addr[FF_AW-1:0]), .dina (lb_wdata), .wena (lb_write_amp_ff),
+    .douta (lb_rdata_amp_ff),
+    .clkb (dsp_clk), .addrb (pulse_idx[FF_AW-1:0]), .doutb (amp_ff)
+);
+dpram #(.aw(FF_AW), .dw(DWBB)) phs_ff_ram (
+    .clka (lb_clk), .addra (lb_addr[FF_AW-1:0]), .dina (lb_wdata), .wena (lb_write_phs_ff),
+    .douta (lb_rdata_phs_ff),
+    .clkb (dsp_clk), .addrb (pulse_idx[FF_AW-1:0]), .doutb (phs_ff)
+);
+
+// the read data registered (the BRAM's output register) and gated: zero
+// outside the pulse and past the table
+logic [1:0] ff_gate = '0;
+logic signed [DWBB-1:0] amp_ff_r = 0, phs_ff_r = 0;
+always_ff @(posedge dsp_clk) begin
+    ff_gate <= {ff_gate[0], in_ff};
+    amp_ff_r <= ff_gate[0] ? amp_ff : '0;
+    phs_ff_r <= ff_gate[0] ? phs_ff : '0;
+end
 
 // ---------------------------------------------------------------------------
 // Sinusoidal modulation
@@ -203,6 +242,8 @@ dsp_core #(.KW(DWBB), .EW(EW)) feedback (
     .Ki_amp           (cfg.Ki_amp),
     .Ki_phs           (cfg.Ki_phs),
     .max_amp          (cfg.max_amp_setpoint),
+    .amp_ff           (amp_ff_r),
+    .phs_ff           (phs_ff_r),
     .amp_loop_enable  (cfg.amp_enable),
     .phs_loop_enable  (cfg.phs_enable),
     .amp_loop_reset   (cfg.amp_reset | pi_hold),

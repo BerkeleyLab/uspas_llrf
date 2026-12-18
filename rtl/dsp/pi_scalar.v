@@ -2,12 +2,14 @@
 
 // PI controller of one polar coordinate (dsp_core: amplitude, WRAP 0;
 // phase, WRAP 1).
-//   enable 1: drive = (Kp err + Ki sum(err)) >> EW
-//   enable 0: drive = setpoint (open loop), the state cleared
+//   enable 1: drive = (Kp err + Ki sum(err)) >> EW + ff
+//   enable 0: drive = setpoint + ff (open loop), the state cleared
+// ff (feed-forward) reaches the drive one clock after it enters, through
+// the proportional term's output register.
 // reset (or enable 0) clears the state; loop_ctrl also holds it in reset
 // while the drive is gated off, so each pulse starts from zero.
-// The amplitude drive (WRAP 0) is clamped to +-max_out (>= 0), in open and
-// closed loop. While the clamp holds it, the integrator stops when its next
+// The amplitude drive (WRAP 0), feed-forward included, is clamped to
+// +-max_out (>= 0), in open and closed loop. While the clamp holds it, the integrator stops when its next
 // step would push the drive further out (anti-windup, decided on the
 // clock's clamp state, one clock late), and it saturates rather than wraps.
 // The phase (WRAP 1) wraps: its integrator and sum are taken modulo 2 pi.
@@ -24,6 +26,7 @@ module pi_scalar #(
     input signed [KW-1:0] setpoint,
     input signed [KW-1:0] measured,
     input signed [KW-1:0] max_out,  // WRAP 0: drive limit, >= 0
+    input signed [KW-1:0] ff,       // feed-forward, added to the drive
     output signed [EW-1:0] err_out,
     output signed [KW-1:0] drive
 );
@@ -51,27 +54,26 @@ always @(posedge clk) begin
 end
 assign err_out = err_clip;
 
-// Proportional
+// Proportional, and the feed-forward added to its output register (only
+// its top KW bits reach the drive)
 reg signed [IW-1:0] prop=0;
-reg signed [IW-1:0] prop_out=0;
+reg signed [KW:0] prop_ff=0;
+wire signed [KW-1:0] prop_top = reset_all ? {KW{1'b0}} : prop[IW-1:EW];
 always @(posedge clk) begin
-    if (reset_all) begin
+    if (reset_all)
         prop <= 0;
-        prop_out <= 0;
-    end else begin
+    else
         prop <= err_clip * Kp;
-        prop_out <= prop;
-    end
+    prop_ff <= prop_top + ff;
 end
 
 // Proportional + integral, and (WRAP 0) the clamp
 reg signed [IW-1:0] intg=0;
 reg signed [IW-1:0] intg_out=0;
 wire signed [KW-1:0] intg_top = intg_out[IW-1:EW];
-wire signed [KW-1:0] prop_top = prop_out[IW-1:EW];
-wire signed [KW:0] pi_sum = intg_top + prop_top;  // one bit wider: no wrap before the clamp
-wire signed [KW:0] base = enable ? pi_sum : {setpoint[KW-1], setpoint};
-wire signed [KW:0] max_x = {max_out[KW-1], max_out};
+wire signed [KW+1:0] pi_sum = intg_top + prop_ff;  // two bits wider: no wrap before the clamp
+wire signed [KW+1:0] base = enable ? pi_sum : setpoint + prop_ff;
+wire signed [KW+1:0] max_x = max_out;
 wire clamp_hi = WRAP ? 1'b0 : base > max_x;
 wire clamp_lo = WRAP ? 1'b0 : base < -max_x;
 assign drive = WRAP ? base[KW-1:0] :

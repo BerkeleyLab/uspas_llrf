@@ -5,6 +5,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
 from uspas_llrf import DDS, PulseModulator
+from uspas_llrf_core.regmap import FF_AW
 
 DWBB = 18
 SAT_MAX = (1 << (DWBB - 1)) - 1
@@ -32,7 +33,8 @@ class TB:
         for name in ['trig', 'pulse_mode', 'phs_loop_enable', 'amp_loop_reset',
                      'phs_loop_reset', 'Kp_amp', 'Kp_phs', 'Ki_amp', 'Ki_phs',
                      'rx_phase_offset', 'tx_phase_offset', 'field_i', 'field_q',
-                     'lb_addr', 'lb_wdata', 'lb_write_amp_mod', 'lb_write_phs_mod'] + CFG_UNSIGNED + CFG_SIGNED + SIN_CFG:
+                     'lb_addr', 'lb_wdata', 'lb_write_amp_mod', 'lb_write_phs_mod',
+                     'lb_write_amp_ff', 'lb_write_phs_ff'] + CFG_UNSIGNED + CFG_SIGNED + SIN_CFG:
             getattr(dut, name).value = 0
         dut.max_amp_setpoint.value = SAT_MAX
         dut.dsp_reset.value = 0
@@ -99,6 +101,18 @@ class TB:
         n = len(amp)
         self.model.amp_mod_table[:n] = [a & ((1 << DWBB) - 1) for a in amp]
         self.model.phs_mod_table[:n] = [p & ((1 << DWBB) - 1) for p in phs]
+
+    async def write_ff_tables(self, amp, phs):
+        """Write both feed-forward tables through the localbus port."""
+        dut = self.dut
+        for addr, (a, p) in enumerate(zip(amp, phs)):
+            for port, v in (('lb_write_amp_ff', a), ('lb_write_phs_ff', p)):
+                await FallingEdge(dut.lb_clk)
+                dut.lb_addr.value = addr
+                dut.lb_wdata.value = v & ((1 << DWBB) - 1)
+                getattr(dut, port).value = 1
+                await FallingEdge(dut.lb_clk)
+                getattr(dut, port).value = 0
 
     async def cycle(self, trig=0, drive_permit=1, pulse_mode=0):
         """Drive one dsp_clk cycle (the monitor checks it)."""
@@ -330,3 +344,44 @@ async def test_pulse_reset(dut):
     tb.check()
     assert max(pulses[0]) > 1000, f'the drive did not ramp: max {max(pulses[0])}'
     assert pulses[0] == pulses[1], 'the second pulse did not start from a cleared integrator'
+
+
+FF_LATENCY = 24  # pulse_idx = k to drive_i/q: table read, its register, pi_scalar's sum, tx_cordic
+
+
+@cocotb.test(timeout_time=20, timeout_unit='ms')
+async def test_feedforward(dut):
+    """Feed-forward tables: written and read back on the localbus port;
+    in open loop (setpoint 0) entry k drives drive_i (the CORDIC gain,
+    phase 0) FF_LATENCY clocks after pulse_idx = k, and nothing is added
+    outside the pulse or past the table (where pulse_idx would wrap to
+    entry 0)."""
+    tb = TB(dut)
+    ff_aw = FF_AW
+    n = 64
+    amp = [1000 + 37 * k for k in range(n)]
+    await tb.write_ff_tables(amp, [0] * n)
+    for addr in range(n):
+        await FallingEdge(dut.lb_clk)
+        dut.lb_addr.value = addr
+        await RisingEdge(dut.lb_clk)
+        await ReadOnly()
+        assert dut.lb_rdata_amp_ff.value.to_signed() == amp[addr]
+        assert dut.lb_rdata_phs_ff.value.to_signed() == 0
+    high = (1 << ff_aw) + 20
+    await tb.configure(pulse_start=4, pulse_high_len=high)
+    log = []  # (pulse_dval, pulse_idx, drive_i, drive_q) per dsp clock
+    await tb.cycle(trig=1)
+    for _ in range(4 + high + 40):
+        await tb.cycle()
+        log.append((int(dut.pulse_dval.value), int(dut.pulse_idx.value),
+                    dut.drive_i.value.to_signed(), dut.drive_q.value.to_signed()))
+    tb.check()
+    gain = 1.64676
+    t0 = next(t for t, (v, idx, _, _) in enumerate(log) if v and idx == 0)
+    for k in range(n):
+        di, dq = log[t0 + k + FF_LATENCY][2:]
+        assert abs(di - gain * amp[k]) < 4 and abs(dq) < 4, f'entry {k}: drive ({di}, {dq}), table {amp[k]}'
+    assert all(d == (0, 0) for d in [x[2:] for x in log[:t0 + FF_LATENCY]]), 'drive before the pulse'
+    past = t0 + (1 << ff_aw) + FF_LATENCY  # pulse_idx 2^FF_AW: the first entry past the table
+    assert all(abs(x[2]) < 4 for x in log[past:past + 20]), 'drive past the table'
