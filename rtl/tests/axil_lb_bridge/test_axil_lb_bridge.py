@@ -135,7 +135,8 @@ async def test_registers(dut):
     read back (the readback mirror keeps the word), and its copy in its
     clock domain (the written value's low bits); strobes written with bit 0
     clear, so dsp_reset and the like stay quiet. The windows: the interlock
-    thresholds (mirrored) and some entries of each modulation table."""
+    thresholds (mirrored) and some entries of each modulation and
+    feed-forward table (data_width bits, sign extended)."""
     rng = random.Random(1)
     tb = TB(dut)
     await tb.start()
@@ -160,7 +161,7 @@ async def test_registers(dut):
             await tb.write(e['base_addr'] + k, v)
         for k, v in values.items():
             got = await tb.read(e['base_addr'] + k)
-            if e['base_addr'] >= 0x20000:  # a modulation table: data_width bits, sign extended
+            if e['sign'] == 'signed':  # a table's RAM (modulation, feed-forward): data_width bits, sign extended
                 w = e['data_width']
                 v &= mask(w)
                 v = (v - (1 << w) if v >> w - 1 else v) & mask(32)

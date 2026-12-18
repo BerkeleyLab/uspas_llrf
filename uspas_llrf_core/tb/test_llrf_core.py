@@ -89,3 +89,18 @@ async def test_loop_settling(dut, loop_delay, gain):
         step, dist = SETTLING[loop_delay, gain]
         assert res['step'] is not None and res['step'] <= step, res
         assert res['disturbance'] is not None and res['disturbance'] <= dist, res
+
+
+# The feed-forward tables (D45): with the tables holding the drive the loop
+# needs, a closed-loop pulse is settled as soon as its field arrives
+# (FF_LATENCY + loop_delay clocks after the pulse starts), leaving the PI only
+# the residual. Without them the PI builds the drive: 1041 clocks at
+# loop_delay 0, past the pulse's end at 45 (these gains).
+@cocotb.test(timeout_time=5000, timeout_unit='us')
+@cocotb.parametrize(loop_delay=[0, 45])
+async def test_loop_feedforward(dut, loop_delay):
+    tb = make_tb(dut, amp_exp=50000, phs_exp=45)
+    tb.loop_delay = loop_delay
+    res = await tb.measure_pulse_feedforward('loop0')
+    assert res['ff'] is not None and res['ff'] <= tb.FF_LATENCY + loop_delay + 4, res
+    assert res['no_ff'] is None or res['no_ff'] >= 10 * res['ff'], res

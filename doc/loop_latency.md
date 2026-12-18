@@ -66,14 +66,16 @@ Caveats:
 - `pi_scalar` integrates every clock, so the integral gain in 1/s follows
   the clock: the same `Ki` at twice the clock integrates twice as fast. Gains
   are retuned when the clock changes.
-- With the loop closed, `pi_scalar`'s drive is the PI output alone
-  (`Ki·∫err + Kp·err`); the setpoint drives the output only with the loop
-  open. In the step the integrator builds the whole drive up from zero, which
-  is the slow part. The disturbance response is the loop correcting a
+- With the loop closed, `pi_scalar`'s drive is the PI output
+  (`Ki·∫err + Kp·err`) plus the feed-forward table's entry (D45, empty at
+  boot); the setpoint drives the output only with the loop open. In the step
+  the integrator builds the whole drive up from zero, which is the slow
+  part. The disturbance response is the loop correcting a
   residual around a drive it already has. In pulse mode every pulse is a
   step: the PI is held in reset while the drive is gated off, so each pulse
   starts from a cleared integrator (D44), and the amplitude drive is clamped
-  to ±`max_amp_setpoint` with anti-windup.
+  to ±`max_amp_setpoint` with anti-windup. The reset is released when the
+  pulse's modulated setpoints arrive, 4 clocks after the drive gate.
 
 ## What the clock rate buys
 
@@ -103,13 +105,19 @@ about 25 % of the pulse.
    delay (168 of 370 ns). Fewer CORDIC stages, or the PI on I and Q instead
    of amplitude and phase, would cut most of the core's delay at any clock.
    Either is a design change of the loops.
-3. **Feed-forward.** The core has none (see the caveats: not even the
-   setpoint). A drive table played during the pulse and added to the loop's
-   drive leaves the loop only the residual to correct: the disturbance
-   figures, not the step figures, apply. On the RFSoC this is outside the
-   core: `pynq_llrf` adds its `dac_streamer` table to the core's drive stream
-   (`axis_adder`). A Marble shell would do the same between `llrf_core`'s
-   drive and `tx_chain`, addressed by the core's `pulse_cycle`.
+3. **Feed-forward.** Each loop has two tables, amplitude and phase, 4K
+   entries, played during the pulse at the modulation tables' index and
+   added to the PI's output (D45). A table that holds the drive the loop
+   needs leaves the loop only the residual to correct: the disturbance
+   figures, not the step figures, apply. In the testbench, with the tables
+   holding the drive the loop reaches in CW, a pulse is settled to 0.1 % as
+   soon as its field arrives (entry to drive in 24 clocks, plus the loop
+   delay: 25 clocks at a loop delay of 0, 70 at 45), against 1041 clocks
+   without them at a loop delay of 0 and longer than the 3600-clock pulse
+   at 45 (`test_loop_feedforward`). The PI integrates the error from the
+   moment it is released, so the setpoint profile (the modulation tables)
+   should hold the setpoints at what is measured with no field until the
+   table's field reaches the receive side; the test does that.
 4. **Tuning on the real plant**, which sets the proportionality factor
    above.
 
@@ -124,4 +132,5 @@ measurement (`loop settling, loop_delay ..., gain x...`): the latency, the step
 and disturbance settling in clocks (None if it does not settle) and the peak
 error after the disturbance. The cases that settle are asserted against
 bounds (the core's delay of 45 clocks, and the settling times above with
-some margin), so a change to the loop's delay shows up there.
+some margin), so a change to the loop's delay shows up there. `test_loop_feedforward` measures the feed-forward
+pulses (`pulse feed-forward, loop_delay ...`).

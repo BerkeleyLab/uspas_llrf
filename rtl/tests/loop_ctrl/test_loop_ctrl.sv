@@ -58,7 +58,11 @@ module test_loop_ctrl #(
     input lb_write_amp_mod,
     input lb_write_phs_mod,
     output [DWBB-1:0] lb_rdata_amp_mod,
-    output [DWBB-1:0] lb_rdata_phs_mod
+    output [DWBB-1:0] lb_rdata_phs_mod,
+    input lb_write_amp_ff,
+    input lb_write_phs_ff,
+    output [DWBB-1:0] lb_rdata_amp_ff,
+    output [DWBB-1:0] lb_rdata_phs_ff
 );
 llrf_core_pkg::loop_cfg_t cfg;
 assign cfg = '{adc_chan: 3'd0, amp_setpoint: amp_setpoint, max_amp_setpoint: max_amp_setpoint,
@@ -81,6 +85,8 @@ loop_ctrl #(.EW(15)) dut (
     .amp_setpoint_mod(amp_setpoint_mod), .phs_setpoint_mod(phs_setpoint_mod),
     .lb_clk(lb_clk), .lb_addr(lb_addr), .lb_wdata(lb_wdata),
     .lb_write_amp_mod(lb_write_amp_mod), .lb_write_phs_mod(lb_write_phs_mod),
-    .lb_rdata_amp_mod(lb_rdata_amp_mod), .lb_rdata_phs_mod(lb_rdata_phs_mod)
+    .lb_rdata_amp_mod(lb_rdata_amp_mod), .lb_rdata_phs_mod(lb_rdata_phs_mod),
+    .lb_write_amp_ff(lb_write_amp_ff), .lb_write_phs_ff(lb_write_phs_ff),
+    .lb_rdata_amp_ff(lb_rdata_amp_ff), .lb_rdata_phs_ff(lb_rdata_phs_ff)
 );
 endmodule

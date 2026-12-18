@@ -194,10 +194,12 @@ class PIController:
 
     pi_scalar registers err = setpoint - measured (wrapped to +-2**(KW-1) for
     the phase loop), clips it to EW bits (err_clip), multiplies (prop, intg)
-    and accumulates: drive = (prop_out + intg_out) >> EW, an error reaching
+    and accumulates: drive = (prop + intg_out) >> EW, an error reaching
     the drive LATENCY clocks later:
         C(z) = z**-LATENCY (Kp + Ki / (1 - z**-1)) / 2**EW
     When the loop is disabled, drive = setpoint and the state is cleared.
+    The feed-forward ff is added to either, one clock after it enters (it
+    shares the proportional term's output register, prop_ff).
     The amplitude drive (wrap False) is clamped to +-max_out in both cases;
     while the clamp held it on the last clock, an integrator step that
     would push it further out is skipped (anti-windup), and the integrator
@@ -205,13 +207,13 @@ class PIController:
     """
     KW = 18
     EW = 15        # loops.sv: loop_ctrl #(.EW(15)), dsp_core #(.KW(18), .EW(EW))
-    LATENCY = 4    # err, err_clip, prop/intg, prop_out/intg_out
+    LATENCY = 4    # err, err_clip, prop/intg, prop_ff/intg_out
 
     def __init__(self, kp: int = 0, ki: int = 0, wrap: bool = False, kw: int = KW, ew: int = EW,
                  max_out: int | None = None):
         self.kp, self.ki, self.wrap, self.kw, self.ew = kp, ki, wrap, kw, ew
         self.max_out = (1 << kw - 1) - 1 if max_out is None else max_out
-        self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+        self.err = self.err_clip = self.prop = self.prop_ff = self.intg = self.intg_out = 0
         self.held_hi = self.held_lo = False
 
     def _signed(self, v, bits):
@@ -219,11 +221,11 @@ class PIController:
         return v - (1 << bits) if v >> (bits - 1) else v
 
     def _base(self, setpoint: int, enable: int) -> int:
-        """The drive before the clamp: the PI sum (KW + 1 bits) or the setpoint."""
+        """The drive before the clamp (KW + 2 bits): the PI sum or the
+        setpoint, with the feed-forward."""
         if not enable:
-            return setpoint
-        ew = self.ew
-        return (self._signed(self.intg_out >> ew, self.kw) + self._signed(self.prop_out >> ew, self.kw))
+            return setpoint + self.prop_ff
+        return self._signed(self.intg_out >> self.ew, self.kw) + self.prop_ff
 
     def drive(self, setpoint: int, enable: int = 1) -> int:
         """The drive output before the next clock edge."""
@@ -232,11 +234,12 @@ class PIController:
             return self._signed(base, self.kw)
         return max(-self.max_out, min(self.max_out, base))
 
-    def step(self, setpoint: int, measured: int, enable: int = 1, reset: int = 0) -> int:
+    def step(self, setpoint: int, measured: int, enable: int = 1, reset: int = 0, ff: int = 0) -> int:
         """One clock edge with these inputs; returns the drive after it."""
         kw, ew = self.kw, self.ew
         if reset or not enable:
-            self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+            self.err = self.err_clip = self.prop = self.intg = self.intg_out = 0
+            self.prop_ff = ff
             self.held_hi = self.held_lo = False
             return self.drive(setpoint, enable)
         base = self._base(setpoint, enable)
@@ -255,7 +258,8 @@ class PIController:
         else:
             imax = (1 << iw - 1) - 1
             intg_out = max(-imax - 1, min(imax, self.intg + self.intg_out))
-        self.err, self.err_clip, self.prop, self.prop_out = err, err_clip, prop, self.prop
+        prop_ff = self._signed(self.prop >> ew, kw) + ff
+        self.err, self.err_clip, self.prop, self.prop_ff = err, err_clip, prop, prop_ff
         self.intg, self.intg_out = intg, intg_out
         self.held_hi, self.held_lo = clamp_hi, clamp_lo
         return self.drive(setpoint, enable)

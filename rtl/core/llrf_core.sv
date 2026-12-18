@@ -94,6 +94,9 @@ wire [31:0] rd_sig_q_buf [N_CH];
 wire [31:0] rd_amp_mod [N_DRIVE];   // modulation tables (loop_ctrl)
 wire [31:0] rd_phs_mod [N_DRIVE];
 wire [N_DRIVE-1:0] wr_amp_mod, wr_phs_mod;
+wire [31:0] rd_amp_ff [N_DRIVE];    // feed-forward tables (loop_ctrl)
+wire [31:0] rd_phs_ff [N_DRIVE];
+wire [N_DRIVE-1:0] wr_amp_ff, wr_phs_ff;
 
 llrf_shell_regs regs (
     .lb_clk(lb_clk), .lb_addr(lb_addr), .lb_write(lb_write), .lb_read(lb_read),
@@ -109,7 +112,8 @@ llrf_shell_regs regs (
     .rd_mon_amp(rd_mon_amp), .rd_mon_phs(rd_mon_phs), .rd_fault_amp(rd_fault_amp),
     .rd_adc_buf(rd_adc_buf), .rd_sig_i_buf(rd_sig_i_buf), .rd_sig_q_buf(rd_sig_q_buf),
     .rd_cbuf(rd_cbuf),
-    .rd_amp_mod(rd_amp_mod), .rd_phs_mod(rd_phs_mod), .wr_amp_mod(wr_amp_mod), .wr_phs_mod(wr_phs_mod)
+    .rd_amp_mod(rd_amp_mod), .rd_phs_mod(rd_phs_mod), .wr_amp_mod(wr_amp_mod), .wr_phs_mod(wr_phs_mod),
+    .rd_amp_ff(rd_amp_ff), .rd_phs_ff(rd_phs_ff), .wr_amp_ff(wr_amp_ff), .wr_phs_ff(wr_phs_ff)
 );
 
 wire dsp_reset = cfg_dsp.dsp_reset;
@@ -334,7 +338,11 @@ loops loops (
     .wr_amp_mod      (wr_amp_mod),
     .wr_phs_mod      (wr_phs_mod),
     .rd_amp_mod      (rd_amp_mod),
-    .rd_phs_mod      (rd_phs_mod)
+    .rd_phs_mod      (rd_phs_mod),
+    .wr_amp_ff       (wr_amp_ff),
+    .wr_phs_ff       (wr_phs_ff),
+    .rd_amp_ff       (rd_amp_ff),
+    .rd_phs_ff       (rd_phs_ff)
 );
 
 // ---------------------
