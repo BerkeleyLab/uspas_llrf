@@ -1,7 +1,9 @@
 """uspas-llrf-core gen (step 19d): the IP directory's files, the stamps, the
-metadata, the C header, the --bedrock difference listing and the argument
-checks. rtl/tests/llrf_core_ip lints and simulates the generated IP."""
+metadata, the C header, the --bedrock difference listing, --prefix and the
+argument checks. rtl/tests/llrf_core_ip lints and simulates the generated IP
+(its ip_plain with a prefix, next to modules of the unprefixed names)."""
 import json
+import re
 import shutil
 
 import pytest
@@ -59,6 +61,7 @@ def test_metadata(ip):
     assert meta['design'] == 'core_only' and len(meta['design_sha256']) == 64
     assert meta['config']['io'] == 'axis' and meta['config']['n_in'] == 3 and meta['config']['samp_in'] == 4
     assert meta['bedrock'] == {'source': 'shipped', 'differs_from_shipped': []}
+    assert meta['prefix'] == ''
     assert 'evr_live_ts_lo' in regs
 
 
@@ -95,12 +98,54 @@ def test_bedrock(tmp_path):
         gen.generate(bedrock=str(bedrock), outdir=tmp_path / 'ip2')
 
 
+def hdl_texts(ip):
+    return {p: p.read_text() for p in ip.rglob('*') if p.suffix in ('.v', '.sv')}
+
+
+def test_prefix_names():
+    """Definitions, end labels, pkg:: references and instantiations are
+    renamed; comments, strings, signals and instance names are not."""
+    src = {'a': ("package p_pkg; endpackage : p_pkg\n"
+                 "module m import p_pkg::*; #(parameter W = p_pkg::N) ();\n"
+                 "  // m and n are modules\n  wire n;\n  assign n = 1'b0;\n"
+                 "  n #(.W(1)) u (.x(n));\n  n\n    n (.x());\n"
+                 "  initial $display(\"n: m\");\nendmodule : m\n"),
+           'b': "module n (input x); endmodule\n"}
+    out = gen.prefix_names(src, 'q_')
+    assert out['a'] == ("package q_p_pkg; endpackage : q_p_pkg\n"
+                        "module q_m import q_p_pkg::*; #(parameter W = q_p_pkg::N) ();\n"
+                        "  // m and n are modules\n  wire n;\n  assign n = 1'b0;\n"
+                        "  q_n #(.W(1)) u (.x(n));\n  q_n\n    n (.x());\n"
+                        "  initial $display(\"n: m\");\nendmodule : q_m\n")
+    assert out['b'] == "module q_n (input x); endmodule\n"
+
+
+def test_prefix(ip, tmp_path):
+    """--prefix renames every module and package of the IP, the copies and
+    the top included, and nothing else: with the prefix taken out again,
+    each file is the unprefixed IP's."""
+    out = tmp_path / 'ip'
+    main(['gen', '--io', 'axis', '--n-in', '3', '--samp-in', '4', '--prefix', 'ulc_', '-o', str(out)])
+    plain, pref = hdl_texts(ip), hdl_texts(out)
+    names = {n for t in plain.values() for n in gen.DEF_RE.findall(t)}
+    assert {'llrf_core_ip', 'llrf_core', 'pulse_gen', 'reg_tech_cdc', 'llrf_core_pkg', 'cordicg_b22'} <= names
+    assert {n for t in pref.values() for n in gen.DEF_RE.findall(t)} == {'ulc_' + n for n in names}
+    for p, t in pref.items():
+        rel = p.relative_to(out)
+        unpref = re.sub(r'\bulc_', '', t.replace(' --prefix ulc_', ''))  # the stamp, then the names
+        assert unpref == plain[ip / rel], rel
+    meta = json.loads((out / 'gen/llrf_shell.json').read_text())['__metadata__']
+    assert meta['prefix'] == 'ulc_' and meta['command'].endswith('--prefix ulc_')
+    assert '    toplevel: ulc_llrf_core_ip' in (out / 'llrf_core_ip.core').read_text()
+
+
 def test_checks(tmp_path):
     (tmp_path / 'full').mkdir()
     (tmp_path / 'full' / 'x').write_text('')
     with pytest.raises(SystemExit, match='not empty'):
         gen.generate(outdir=tmp_path / 'full')
     for kw, msg in ((dict(n_in=0), 'n-in'), (dict(n_in=9), 'n-in'), (dict(samp_in=3), 'samp-in'),
-                    (dict(samp_out=6), 'samp-out'), (dict(design='nonesuch'), 'unknown design')):
+                    (dict(samp_out=6), 'samp-out'), (dict(design='nonesuch'), 'unknown design'),
+                    (dict(prefix='1x_'), 'prefix'), (dict(prefix='a-b'), 'prefix')):
         with pytest.raises(SystemExit, match=msg):
             gen.generate(outdir=tmp_path / 'ip', **kw)

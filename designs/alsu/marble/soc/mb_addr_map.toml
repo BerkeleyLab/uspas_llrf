@@ -42,7 +42,7 @@
     SLOW_PERMIT_IN    = ["slow_permit_in", 0, false]    # PLC slow permit input
     FAST_PERMIT       = ["fast_permit_out", 0, false]   # Fast permit out: RF amplitude + ARC
     HPA_PERMIT        = ["hpa_permit_out", 0, false]    # HPA oscillation permit out
-    EVG_PERMIT_OUT    = ["evg_permit_out", 0, false]    # Final drive permit out to EVG (reg + internal + external)
+    EVG_PERMIT_OUT    = ["drv0_enable_out", 0, false]   # Final drive permit out to EVG (reg + internal + external)
     DRIVE_PERMIT_OUT  = ["drive_permit_out", 0, false]  # Final drive permit out (internal + external)
 
 # Read-Write

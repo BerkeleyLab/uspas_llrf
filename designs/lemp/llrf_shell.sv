@@ -199,7 +199,8 @@ assign evr_events = evr_events_dsp;
 
 // ---------------------
 // DAC permit: any latched interlock clears both drives; with none latched,
-// wave_trig re-arms them from soft_driveN_enable
+// wave_trig re-arms them from soft_driveN_enable. The core also ANDs the
+// live soft_driveN_enable, so clearing it turns the drive off at once.
 // ---------------------
 always_ff @(posedge dsp_clk) begin
     if (|intlk_latch_in) dac_permit <= '0;

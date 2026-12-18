@@ -60,5 +60,10 @@ async def test_sin_phase_snapshot(dut):
 
 
 @cocotb.test(timeout_time=100, timeout_unit='us')
+async def test_soft_drive_enable(dut):
+    await make_tb(dut).test_soft_drive_enable()
+
+
+@cocotb.test(timeout_time=100, timeout_unit='us')
 async def test_arc_inlk(dut):
     await make_tb(dut).test_arc_inlk()

@@ -19,6 +19,12 @@ From a register-map configuration (a design file, see designs/) it writes:
 - llrf_core_ip.f (paths relative to the directory), llrf_core_ip.core
   (FuseSoC CAPI2) and llrf_regs_addr.h (C header, c_header.py).
 
+With --prefix, every module, package and interface the directory defines,
+the top and the copied files included, is renamed with the prefix, so the
+IP cannot collide with a guest's own modules of the same names (its
+bedrock, say) in one project, and two IPs of different configurations can
+sit side by side.
+
 Every generated file starts with a stamp naming the generator, its version
 and its arguments.
 """
@@ -196,7 +202,7 @@ def top_v(cfg, w, stamp):
 
     for d, n, wd in (('input', 'ext_trigger', 1), ('input', 'evr_trig', 1), ('input', 'evr_timestamp', 64),
                      ('output', 'wave_trig', 1), ('input', 'drive_permit', 1), ('input', 'slow_permit', 1),
-                     ('input', 'arc_permit', 3), ('output', 'fast_permit', 1), ('output', 'evg_permit', 1),
+                     ('input', 'arc_permit', 3), ('output', 'fast_permit', 1), ('output', 'drive_enable', nd),
                      ('output', 'hpa_permit', 1), ('output', 'arc_test', 3), ('output', 'arc_reset', 1),
                      ('input', 'drive_arm', nd), ('output', 'pulse_dval', nd)):
         port(d, n, wd)
@@ -219,7 +225,34 @@ def top_v(cfg, w, stamp):
             + ',\n    '.join(sorted(conn)) + "\n);\n\nendmodule\n\n`default_nettype wire\n")
 
 
-def core_file(files, stamp_text, ver):
+DEF_RE = re.compile(r'^[ \t]*(?:module|package|interface)\s+(?:(?:automatic|static)\s+)?([A-Za-z_]\w*)', re.M)
+
+
+def prefix_names(texts, prefix):
+    """{path: text} with every module, package and interface the texts define
+    renamed to prefix + name: the definitions and their end labels, the
+    pkg:: references and the instantiations (a name at the start of a
+    statement followed by #( or an instance name and its port list).
+    Comments and signals that share a name are left alone."""
+    names = sorted({n for t in texts.values() for n in DEF_RE.findall(t)}, key=len, reverse=True)
+    if not names:
+        return dict(texts)
+    alt = '|'.join(names)
+    subs = [
+        (rf'\b((?:module|package|interface)\s+(?:(?:automatic|static)\s+)?)({alt})\b', rf'\g<1>{prefix}\g<2>'),
+        (rf'\b(end(?:module|package|interface)\s*:\s*)({alt})\b', rf'\g<1>{prefix}\g<2>'),
+        (rf'(?<![\w$.])({alt})(?=\s*::)', rf'{prefix}\g<1>'),
+        (rf'^([ \t]*)({alt})(?=\s*(?:#|[A-Za-z_]\w*\s*(?:\[[^\]]*\]\s*)?\())', rf'\g<1>{prefix}\g<2>'),
+    ]
+    out = {}
+    for path, t in texts.items():
+        for pat, rep in subs:
+            t = re.sub(pat, rep, t, flags=re.M)
+        out[path] = t
+    return out
+
+
+def core_file(files, stamp_text, ver, top=TOP):
     """llrf_core_ip.core: FuseSoC CAPI2, the files relative to it."""
     sv = [p for p, _ in files if p.endswith('.sv')]
     v = [p for p, _ in files if p.endswith('.v')]
@@ -228,15 +261,15 @@ def core_file(files, stamp_text, ver):
              '  rtl:', '    files:', *(f'      - {p}' for p in sv), '    file_type: systemVerilogSource',
              '  lib:', '    files:', *(f'      - {p}' for p in v), '    file_type: verilogSource',
              '  waivers:', '    files:', f'      - rtl/{sources.LINT_WAIVERS}', '    file_type: vlt',
-             'targets:', '  default:', '    filesets: [rtl, lib]', f'    toplevel: {TOP}',
-             '  lint:', '    default_tool: verilator', '    filesets: [waivers, rtl, lib]', f'    toplevel: {TOP}',
+             'targets:', '  default:', '    filesets: [rtl, lib]', f'    toplevel: {top}',
+             '  lint:', '    default_tool: verilator', '    filesets: [waivers, rtl, lib]', f'    toplevel: {top}',
              '    tools:', '      verilator:', '        mode: lint-only',
              '        verilator_options: [-Wno-TIMESCALEMOD, -Wno-PINCONNECTEMPTY, -Wno-fatal]', '']
     return '\n'.join(lines)
 
 
 def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out=4,
-             bedrock=None, outdir='llrf_core_ip', force=False, argv=None):
+             bedrock=None, outdir='llrf_core_ip', force=False, argv=None, prefix=''):
     """Write the IP directory; returns its __metadata__."""
     out = Path(outdir)
     if out.exists() and any(out.iterdir()) and not force:
@@ -257,6 +290,8 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
         raise SystemExit("--samp-in must be a power of 2")
     if samp_out < 2 or (samp_out // 2) & (samp_out // 2 - 1) or samp_out % 2:
         raise SystemExit("--samp-out must be twice a power of 2")
+    if prefix and not re.fullmatch(r'[A-Za-z_]\w*', prefix):
+        raise SystemExit("--prefix must start an identifier: a letter or _, then letters, digits or _")
     dfile, label = resolve_design(design)
     m = regmap.load_map(str(dfile) if dfile else None)
     cfg = dict(bus=bus, io=io, n_in=n_in, samp_in=samp_in, samp_out=samp_out,
@@ -270,8 +305,8 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
         diff = bedrock_diff(src_bedrock)
     meta = {'generator': 'uspas-llrf-core gen', 'version': ver, 'command': cmd, 'design': label,
             'design_sha256': hashlib.sha256(dfile.read_bytes()).hexdigest() if dfile else None,
-            'config': cfg, 'bedrock': {'source': str(src_bedrock) if bedrock else 'shipped',
-                                       'differs_from_shipped': diff}}
+            'config': cfg, 'prefix': prefix,
+            'bedrock': {'source': str(src_bedrock) if bedrock else 'shipped', 'differs_from_shipped': diff}}
 
     for d in ('rtl', 'bedrock', GEN_DIR):
         shutil.rmtree(out / d, ignore_errors=True)
@@ -287,9 +322,13 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
                     str(out / sources.CORDIC)], check=True, stdout=subprocess.DEVNULL)
     regmap.write_outputs(m, label, out / GEN_DIR, stamp=stamp, metadata=meta)
     (out / f'{TOP}.v').write_text(top_v(cfg, w, stamp))
+    if prefix:
+        hdl = [p for p, _ in files if p.endswith(('.v', '.sv'))]
+        for p, t in prefix_names({p: (out / p).read_text() for p in hdl}, prefix).items():
+            (out / p).write_text(t)
     (out / f'{TOP}.f').write_text(stamp.replace('//', '#') + f'+incdir+{GEN_DIR}\n'
                                   + ''.join(f'{p}\n' for p, _ in files))
-    (out / f'{TOP}.core').write_text(core_file(files, stamp, ver))
+    (out / f'{TOP}.core').write_text(core_file(files, stamp, ver, prefix + TOP))
     regs = json.loads((out / GEN_DIR / sources.GEN_JSON).read_text())
     (out / 'llrf_regs_addr.h').write_text(
         c_header.generate_header(sources.GEN_JSON, 'llrf_regs_addr.h', regs, tool='uspas-llrf-core gen',
@@ -311,6 +350,8 @@ def main(argv=None):
     p.add_argument('--samp-out', type=int, default=4,
                    help='AXI-Stream samples per beat out, I/Q interleaved (default: 4)')
     p.add_argument('--bedrock', help="the guest's bedrock checkout (default: the shipped files)")
+    p.add_argument('--prefix', default='',
+                   help='prefix for every module and package name in the IP, the top included (default: none)')
     p.add_argument('-o', '--outdir', default=TOP, help=f'output directory (default: {TOP})')
     p.add_argument('-f', '--force', action='store_true', help='write into a non-empty directory')
     a = p.parse_args(argv)
@@ -326,7 +367,7 @@ def main(argv=None):
         if not x.startswith(('-o', '--outdir=')):
             stamp_argv.append(x)
     meta = generate(a.design, a.bus, a.io, a.n_in, a.samp_in, a.samp_out, a.bedrock, a.outdir,
-                    a.force, stamp_argv)
-    print(f"{a.outdir}: {TOP} ({meta['design']}, {a.bus}, {a.io})")
+                    a.force, stamp_argv, a.prefix)
+    print(f"{a.outdir}: {a.prefix}{TOP} ({meta['design']}, {a.bus}, {a.io})")
     for f in meta['bedrock']['differs_from_shipped']:
         print(f"  bedrock/{f} differs from the shipped file")

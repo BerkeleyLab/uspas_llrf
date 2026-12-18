@@ -59,7 +59,11 @@ python -m build --wheel -o dist .
 uspas-llrf-core gen --design core_only --bus axil --io axis --n-in 2 -o llrf_core_ip
 # Other choices: --design <design.py | base | a repository design>, --bus lb
 # (the localbus segment), --io plain (baseband I/Q), --bedrock <the guest's
-# checkout> (its files are copied; those that differ from the shipped ones are listed)
+# checkout> (its files are copied; those that differ from the shipped ones are listed),
+# --prefix <p> (every module and package in the directory, the copies and the
+# top included, renamed <p><name>: no clash with the guest's own modules of
+# the same names, such as its bedrock, in one project; the top is then
+# <p>llrf_core_ip)
 
 # The directory: rtl/ and bedrock/ (copies), cordicg_b22.v, gen/ (the register
 # map's packages, register file and llrf_shell.json with a __metadata__ entry),

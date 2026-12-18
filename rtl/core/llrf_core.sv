@@ -53,7 +53,8 @@ module llrf_core
     // Permits
     input wire permit_in_t     permit_in,   // asynchronous
     output permit_out_t        permit_out,
-    input wire [N_DRIVE-1:0]   drive_arm,   // per loop, before the permits (base: soft_driveN_enable)
+    input wire [N_DRIVE-1:0]   drive_arm,   // per loop, the design's arm, ANDed with soft_driveN_enable
+                                            // and the permits (tie high if the design has none)
 
     // Design hooks into the loops
     input wire bb_t            phs_offset [N_DRIVE],  // added to the phase setpoint
@@ -128,7 +129,7 @@ wire external_permit_in;    // external permit input
 wire internal_permit_out;   // internal generated permit output
 wire [0:0] inlk_arc_permit; // internal permit from power and arc protection
 logic hpa_osc_permit = 1'b1;  // internal permit from HPA oscillation detection, XXX TODO
-logic [0:0] evg_permit_out, hpa_permit_out;
+logic [0:0] hpa_permit_out;
 logic [2:0] arc_test_out;
 logic arc_reset_out;
 
@@ -139,9 +140,10 @@ wire [0:0] sum_drive_enable = internal_permit_out && external_permit_in;
 
 wire [N_DRIVE-1:0] soft_drive_enable = {cfg_dsp.soft_drive1_enable, cfg_dsp.soft_drive0_enable};
 wire [N_DRIVE-1:0] drv_pulse_mode = {cfg_dsp.drv1_pulse_mode, cfg_dsp.drv0_pulse_mode};
-assign evg_permit_out = soft_drive_enable[0] && sum_drive_enable;  // XXX ALSU specific
+// each loop's drive enable: the loops gate their drive with it (D40, D41)
+wire [N_DRIVE-1:0] drive_enable = soft_drive_enable & drive_arm & {N_DRIVE{sum_drive_enable}};
 assign permit_out = '{fast_permit: internal_permit_out,  // to RF drive control and the PLC
-                      evg_permit: evg_permit_out, hpa_permit: hpa_permit_out,
+                      drive_enable: drive_enable, hpa_permit: hpa_permit_out,
                       arc_test: arc_test_out, arc_reset: arc_reset_out};
 
 // ---------------------
@@ -306,7 +308,7 @@ loops loops (
     .tx_phase_offset (cfg_dsp.tx_phase_offset),
     .trig            (wave_trig),
     .pulse_mode      (drv_pulse_mode),
-    .drive_permit    (drive_arm & {N_DRIVE{sum_drive_enable}}),
+    .drive_permit    (drive_enable),
     .phs_offset      (phs_offset),
     .sig_i           (sig_i),
     .sig_q           (sig_q),
@@ -367,9 +369,10 @@ assign status_dsp.trig_count = trig_count;
 assign status_dsp.fast_permit_out = inlk_arc_permit;
 assign status_dsp.drive_permit_in = drive_permit_sync;
 assign status_dsp.slow_permit_in = slow_permit_sync;
-assign status_dsp.evg_permit_out = evg_permit_out;
+assign status_dsp.drv0_enable_out = drive_enable[0];
 assign status_dsp.hpa_permit_out = hpa_permit_out;
 assign status_dsp.drive_permit_out = sum_drive_enable;
+assign status_dsp.drv1_enable_out = drive_enable[1];
 
 endmodule
 

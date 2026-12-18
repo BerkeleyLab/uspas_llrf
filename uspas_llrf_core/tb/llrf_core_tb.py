@@ -527,6 +527,36 @@ class TB_llrf_core:
         assert stat1 & self.CBUF_STAT1_RECORD_TYPE, \
             'buffer still flagged as fault record after record_en restored'
 
+    async def test_soft_drive_enable(self, status=True):
+        """soft_driveN_enable turns drive N on and off in the core, with
+        drive_arm high (the Marble base shell ties it high; so does the core's
+        IP TB): each drive off within a few clocks of its enable cleared, the
+        other unaffected, both on again when it is set; the core's
+        drive_enable output follows, and so do the drvN_enable_out status
+        bits (status: dsp status needs lb_prefill, which the Marble shell's
+        test wrapper ties low, see wait_drive_permit)."""
+        self.log_banner('Soft Drive Enable Test')
+        await self.write_init_regs()  # CW, both enables 1
+        lc = [self.core_loops.gen_loops[n].loop_ctrl for n in range(regmap.N_DRIVE)]
+
+        async def drive_on():
+            await ClockCycles(self.dut.dsp_clk, 8)  # past the lb_clk -> dsp_clk crossing
+            on = [int(c.drive_on.value) for c in lc]
+            enable = self.core.permit_out.value.to_unsigned() >> 5 & ((1 << regmap.N_DRIVE) - 1)  # drive_enable
+            assert [enable >> n & 1 for n in range(regmap.N_DRIVE)] == on, 'drive_enable'
+            if status:
+                await self.lb.read_reg('evr_live_ts_lo')  # snapshot the dsp status bank
+                assert [await self.lb.read_reg(f'drv{n}_enable_out') for n in range(regmap.N_DRIVE)] == on
+            return on
+
+        on = [1] * regmap.N_DRIVE
+        assert await drive_on() == on
+        for n in range(regmap.N_DRIVE):
+            await self.lb.write_reg(f'soft_drive{n}_enable', 0)
+            assert await drive_on() == [int(k != n) for k in range(regmap.N_DRIVE)], f'soft_drive{n}_enable 0'
+            await self.lb.write_reg(f'soft_drive{n}_enable', 1)
+            assert await drive_on() == on, f'soft_drive{n}_enable 1'
+
     async def test_fast_interlock(self, loop='loop0'):
         """Test monitor_inlk.v
         - Set threshold window to be between 99% and 101% around the expected

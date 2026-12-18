@@ -72,6 +72,7 @@ RENAMES = {
     'arc_test_arc_dev': ['arc_test_mask', 'arc_test_stb'],                # D18, step 3
     'pulse_modes': ['drv0_pulse_mode', 'drv1_pulse_mode'],                # D11, step 7c
     'soft_drive_enable': ['soft_drive0_enable', 'soft_drive1_enable'],    # D11, step 7c
+    'evg_permit_out': ['drv0_enable_out', 'drv1_enable_out'],             # D41, 19e
     'lut0_len': ['loop0_mod_len'],                                        # pip-ii, step 7d
     'lut1_len': ['loop1_mod_len'],
     'pulse_res_shift': ['loop0_pulse_res_shift', 'loop1_pulse_res_shift'],
@@ -294,8 +295,8 @@ def base_status():
            ('loop0_amp_setpoint_mod', 18, True), ('loop0_phs_setpoint_mod', 18, True),
            ('sig_buf_count', 32, False), ('loop1_amp_setpoint_mod', 18, True), ('loop1_phs_setpoint_mod', 18, True),
            ('trig_count', 32, False), ('fast_permit_out', 1, False), ('drive_permit_in', 1, False),
-           ('slow_permit_in', 1, False), ('evg_permit_out', 1, False), ('hpa_permit_out', 1, False),
-           ('drive_permit_out', 1, False)]
+           ('slow_permit_in', 1, False), ('drv0_enable_out', 1, False), ('hpa_permit_out', 1, False),
+           ('drive_permit_out', 1, False), ('drv1_enable_out', 1, False)]
     status += [Status(name, w, DSP_STATUS_BASE + ix, domain='dsp', signed=s) for ix, (name, w, s) in enumerate(dsp)]
     return status
 
