@@ -2,7 +2,7 @@
 
 Fetches the artifacts of the pipeline's llrf_synthesis jobs (one per design)
 from GitLab and extracts designs/<design>/marble/*.bit (top/<design>/*.bit
-before plan step 14g) into this checkout, where
+before plan step 14g) into the checkout you run it in (or --dest), where
 `make -C designs/<design>/marble system_config BITSTREAM=<file>` finds them.
 
     python -m uspas_llrf.tools.ci_bitfiles PIPELINE [--designs lemp uspas] [--dest DIR]
@@ -83,15 +83,28 @@ def extract_bits(data, design, dest):
     return paths
 
 
+def checkout(start):
+    """The uspas_llrf checkout holding start (with dir_list.mk and designs/), or None."""
+    for d in (start, *start.parents):
+        if (d / 'dir_list.mk').is_file() and (d / 'designs').is_dir():
+            return d
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('pipeline', type=int, help='pipeline ID, e.g. 19610')
     parser.add_argument('--designs', nargs='*', help='designs to fetch (default: all built)')
-    parser.add_argument('--dest', default=Path(__file__).resolve().parents[2],
-                        help='repository root to extract into (default: this checkout)')
+    parser.add_argument('--dest', type=Path,
+                        help='repository root to extract into (default: the checkout holding '
+                             'the current directory, else the one holding this file)')
     parser.add_argument('--host', default=HOST)
     parser.add_argument('--project', default=PROJECT)
     args = parser.parse_args()
+    if args.dest is None:
+        args.dest = checkout(Path.cwd()) or checkout(Path(__file__).resolve().parent)
+        if args.dest is None:
+            sys.exit('not in a uspas_llrf checkout: run from one or give --dest')
 
     token = os.environ.get('GITLAB_TOKEN') or glab_token(args.host)
     if not token:

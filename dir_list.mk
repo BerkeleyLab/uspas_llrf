@@ -27,6 +27,6 @@ RTL_CORE_DIR       = $(RTL_DIR)/core
 RTL_FRONTEND_DIR   = $(RTL_DIR)/frontend
 # the core's unit tests and their cocotb rules (this checkout)
 RTL_TESTS_DIR      = $(TOP)rtl/tests
-MB_MOCKUP_DIR      = $(SUBMODULES_DIR)/modbus_mockup
+MB_MOCKUP_DIR      = $(PROJECTS_DIR)/modbus_mockup
 
 include $(BEDROCK_DIR)/dir_list.mk
