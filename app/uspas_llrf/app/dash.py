@@ -338,7 +338,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         # CIC sample period and circle buffer span per channel, the
         # oscilloscope time/div equivalent of wave_samp_per.
         ts_ns = llrf_app.cic_ts_ns
-        n_samples = 2**16 // llrf_app.cic_n_chan // 2
+        n_samples = llrf_app.cbuf_len // llrf_app.cic_n_chan // 2
         cic_mon = llrf_app.model.cic_mon
         return (f"wave_samp_per={cic_mon.wave_samp_per}, "
                 f"cic_wave_shift={cic_mon.wave_shift}, "

@@ -96,6 +96,19 @@ def test_init_registers(design):
     assert list(dataclasses.asdict(model.init_regs)) == boot
 
 
+def test_cic_base_period():
+    """CIC_BASE_PERIOD must be a multiple of DEN_DDS behind the Zest chain's
+    non-IQ down-converter (LLRFShell), not in the core's model, whose input
+    is baseband I/Q: a guest such as pynq_llrf sets 40 with DEN_DDS 23."""
+    from uspas_llrf_core.model.llrf_core import LLRFCore
+    from uspas_llrf_core.model.llrf_shell import LLRFShell
+    from uspas_llrf_core.utils import dsp_config
+    config = dict(dsp_config['USPAS'], CIC_BASE_PERIOD=40)
+    assert LLRFCore(config).init_regs.cic_base_period == 40
+    with pytest.raises(ValueError, match="not a multiple of DEN_DDS 23"):
+        LLRFShell(config)
+
+
 def test_init_register_checks():
     regs = regmap.base_regs()
     init = regmap.init_registers(regs)()
@@ -323,6 +336,26 @@ def test_raw_adc_buf(design):
     no_raw = dataclasses.replace(m, blocks=regmap.base_blocks(m.sig_buf_aw, False), raw_adc_buf=False)
     ports = re.compile(r"^    (?:input|output) .*?(\w+)(?: \[\d+\])?,?(?:  //.*)?$", re.M)
     assert ports.findall(regmap.regs_sv(m, 'test')) == ports.findall(regmap.regs_sv(no_raw, 'test'))
+
+
+def test_cbuf_aw(tmp_path):
+    """The circle buffer's window: 2^16 in the designs; a design's CBUF_AW,
+    or load_map's cbuf_aw over it, shortens it (MAP_CBUF_AW follows), from
+    CBUF_BASE, the other windows unchanged; at most CBUF_MAX_AW."""
+    def window(m):
+        return next((b.base, b.aw) for b in m.blocks if b.name == 'circle_data')
+    for design in DESIGNS + [CORE_ONLY]:
+        f = design if design == CORE_ONLY else regmap.design_file(design)
+        assert window(regmap.load_map(f)) == (regmap.CBUF_BASE, 16)
+    f = tmp_path / 'design.py'
+    f.write_text('CBUF_AW = 12\n')
+    m, base = regmap.load_map(f), regmap.load_map()
+    assert m.cbuf_aw == 12 and window(m) == (regmap.CBUF_BASE, 12)
+    assert window(regmap.load_map(f, cbuf_aw=13)) == (regmap.CBUF_BASE, 13)
+    assert [b for b in m.blocks if b.name != 'circle_data'] == [b for b in base.blocks if b.name != 'circle_data']
+    assert 'localparam int MAP_CBUF_AW = 12;' in regmap.pkg_sv(m, 'test')
+    with pytest.raises(AssertionError, match='CBUF_AW 17'):
+        regmap.load_map(cbuf_aw=regmap.CBUF_MAX_AW + 1)
 
 
 @pytest.mark.parametrize('design', DESIGNS + [CORE_ONLY])

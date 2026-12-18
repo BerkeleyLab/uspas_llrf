@@ -11,7 +11,7 @@ module llrf_shell
     import llrf_shell_regmap_pkg::*;
 #(
     parameter integer CBUF_DW = 24,
-    parameter integer CBUF_AW = 16,
+    parameter integer CBUF_AW = MAP_CBUF_AW,  // circle buffer depth; at most the map's window (sim: less)
     parameter integer SIG_BUF_AW = MAP_SIG_BUF_AW  // buffer depth; at most the map's windows (sim: less)
 ) (
     // Localbus interface

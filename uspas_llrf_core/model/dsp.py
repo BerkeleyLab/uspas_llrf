@@ -198,40 +198,66 @@ class PIController:
     the drive LATENCY clocks later:
         C(z) = z**-LATENCY (Kp + Ki / (1 - z**-1)) / 2**EW
     When the loop is disabled, drive = setpoint and the state is cleared.
+    The amplitude drive (wrap False) is clamped to +-max_out in both cases;
+    while the clamp held it on the last clock, an integrator step that
+    would push it further out is skipped (anti-windup), and the integrator
+    saturates. The phase (wrap True) wraps modulo 2 pi.
     """
     KW = 18
     EW = 15        # loops.sv: loop_ctrl #(.EW(15)), dsp_core #(.KW(18), .EW(EW))
     LATENCY = 4    # err, err_clip, prop/intg, prop_out/intg_out
 
-    def __init__(self, kp: int = 0, ki: int = 0, wrap: bool = False, kw: int = KW, ew: int = EW):
+    def __init__(self, kp: int = 0, ki: int = 0, wrap: bool = False, kw: int = KW, ew: int = EW,
+                 max_out: int | None = None):
         self.kp, self.ki, self.wrap, self.kw, self.ew = kp, ki, wrap, kw, ew
+        self.max_out = (1 << kw - 1) - 1 if max_out is None else max_out
         self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+        self.held_hi = self.held_lo = False
 
     def _signed(self, v, bits):
         v &= (1 << bits) - 1
         return v - (1 << bits) if v >> (bits - 1) else v
 
-    def drive(self, setpoint: int, enable: int = 1) -> int:
-        """The drive output before the next clock edge."""
+    def _base(self, setpoint: int, enable: int) -> int:
+        """The drive before the clamp: the PI sum (KW + 1 bits) or the setpoint."""
         if not enable:
             return setpoint
-        kw, ew = self.kw, self.ew
-        return self._signed((self.intg_out >> ew) + (self.prop_out >> ew), kw)
+        ew = self.ew
+        return (self._signed(self.intg_out >> ew, self.kw) + self._signed(self.prop_out >> ew, self.kw))
+
+    def drive(self, setpoint: int, enable: int = 1) -> int:
+        """The drive output before the next clock edge."""
+        base = self._base(setpoint, enable)
+        if self.wrap:
+            return self._signed(base, self.kw)
+        return max(-self.max_out, min(self.max_out, base))
 
     def step(self, setpoint: int, measured: int, enable: int = 1, reset: int = 0) -> int:
         """One clock edge with these inputs; returns the drive after it."""
         kw, ew = self.kw, self.ew
         if reset or not enable:
             self.err = self.err_clip = self.prop = self.prop_out = self.intg = self.intg_out = 0
+            self.held_hi = self.held_lo = False
             return self.drive(setpoint, enable)
+        base = self._base(setpoint, enable)
+        clamp_hi = not self.wrap and base > self.max_out
+        clamp_lo = not self.wrap and base < -self.max_out
         err_raw = setpoint - measured  # KW + 1 bits
         err = ((err_raw + (1 << kw - 1)) % (1 << kw)) - (1 << kw - 1) if self.wrap else err_raw
         lim = (1 << ew - 1) - 1
         err_clip = max(-lim - 1, min(lim, self.err))
         prop, intg = self.err_clip * self.kp, self.err_clip * self.ki
-        intg_out = self._signed(self.intg + self.intg_out, kw + ew)
+        iw = kw + ew
+        if self.wrap:
+            intg_out = self._signed(self.intg + self.intg_out, iw)
+        elif (self.held_hi and self.intg > 0) or (self.held_lo and self.intg < 0):
+            intg_out = self.intg_out
+        else:
+            imax = (1 << iw - 1) - 1
+            intg_out = max(-imax - 1, min(imax, self.intg + self.intg_out))
         self.err, self.err_clip, self.prop, self.prop_out = err, err_clip, prop, self.prop
         self.intg, self.intg_out = intg, intg_out
+        self.held_hi, self.held_lo = clamp_hi, clamp_lo
         return self.drive(setpoint, enable)
 
     def response(self, f, f_dsp: float):
@@ -300,8 +326,10 @@ class CICWaveRecorder(LLRFModule):
             den (int): denominator of IF / Fs. Defaults to 11.
             lo_amp (int): amp parameter of LO DDS.
                 Defaults to 74840, which is 94% full range.
-            cic_base_period (int): base period for cic_timing.
-              Must be multiple of den. Defaults to 22.
+            cic_base_period (int): base period for cic_timing, in DSP
+              clocks. Defaults to 22. Behind a non-IQ down-converter it must
+              be a multiple of den (LLRFShell checks it); a core fed baseband
+              I/Q may take any value.
             shift_base (int): scaling factor as cc_shift_base parameter.
                 number of bits to discard to avoid saturation.
             shift_add (int): additional shift to be added on register
@@ -312,8 +340,6 @@ class CICWaveRecorder(LLRFModule):
         self.shift_base = shift_base
         self.shift_add = shift_add
         self.cic_base_period = cic_base_period
-        assert self.cic_base_period % self.den == 0, \
-            "CIC base period must be multiple of DEN."
         self.wave_samp_per = wave_samp_per
 
     def calc_cic_gain(self, wave_samp_per):

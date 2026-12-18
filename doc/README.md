@@ -135,6 +135,7 @@ $$
 
   The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf_core/settings.json](../uspas_llrf_core/settings.json) (`cav_config`).
   The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](lti.ipynb).
+  The loops' delay (45 dsp clocks in the core), how their settling scales with the total loop delay, and what a faster `dsp_clk` buys: [loop_latency.md](loop_latency.md).
 
 ### IQ representation conventions
 

@@ -25,6 +25,7 @@ module dsp_core #(
     input signed [KW-1:0] Kp_phs,
     input signed [KW-1:0] Ki_amp,
     input signed [KW-1:0] Ki_phs,
+    input signed [KW-1:0] max_amp,  // amplitude drive limit (+-), open and closed loop
     input amp_loop_enable,
     input phs_loop_enable,
     input amp_loop_reset,
@@ -61,6 +62,7 @@ pi_scalar #(.KW(KW), .EW(EW), .WRAP(0)) pi_amp (
     .Ki         (Ki_amp),
     .setpoint   (amp_setpoint),
     .measured   (amp_measured),
+    .max_out    (max_amp),
     .err_out    (err_out_amp),
     .drive      (drive_amp)
 );
@@ -74,6 +76,7 @@ pi_scalar #(.KW(KW), .EW(EW), .WRAP(1)) pi_phs (
     .Ki         (Ki_phs),
     .setpoint   (phs_setpoint),
     .measured   (phs_measured),
+    .max_out    ({KW{1'b0}}),  // unused: the phase wraps
     .err_out    (err_out_phs),
     .drive      (drive_phs)
 );

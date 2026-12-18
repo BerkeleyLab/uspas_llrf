@@ -308,3 +308,25 @@ async def test_sin_free_running(dut):
     assert all(phase[k + 33] == phase[k] for k in range(len(phase) - 33)), \
         "the sinusoid's phase jumped"
     assert len(set(phase)) == 33
+
+
+@cocotb.test(timeout_time=5, timeout_unit='ms')
+async def test_pulse_reset(dut):
+    """Closed amplitude loop, pulse mode, no field: the integrator ramps the
+    drive during each pulse. It is held in reset while the drive is off, so
+    the second pulse's drive repeats the first's instead of starting from an
+    integrator wound up between the pulses."""
+    tb = TB(dut)
+    dut.Ki_amp.value = 1 << 8
+    await tb.configure(pulse_start=40, pulse_high_len=120, amp_setpoint=3000, amp_loop_enable=1)
+    pulses = []
+    for _ in range(2):
+        await tb.cycle(trig=1, pulse_mode=1)
+        drive = []
+        for _ in range(40 + 120 + 60):
+            await tb.cycle(pulse_mode=1)
+            drive.append(dut.drive_i.value.to_signed())
+        pulses.append(drive)
+    tb.check()
+    assert max(pulses[0]) > 1000, f'the drive did not ramp: max {max(pulses[0])}'
+    assert pulses[0] == pulses[1], 'the second pulse did not start from a cleared integrator'

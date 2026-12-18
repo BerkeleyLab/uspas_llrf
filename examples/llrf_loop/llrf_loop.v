@@ -83,6 +83,7 @@ module llrf_loop #(
         .Kp_phs           (Kp_phs),
         .Ki_amp           (Ki_amp),
         .Ki_phs           (Ki_phs),
+        .max_amp          ({1'b0, {(KW-1){1'b1}}}),  // no drive limit below full scale
         .amp_loop_enable  (amp_loop_enable),
         .phs_loop_enable  (phs_loop_enable),
         .amp_loop_reset   (amp_loop_reset),
