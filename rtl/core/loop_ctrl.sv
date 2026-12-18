@@ -16,8 +16,11 @@
 //   amp_sp = sat(amp_setpoint + amp_mod + sin)        then the open-loop max clamp
 //   phs_sp = phs_setpoint + phs_mod + sin + phs_offset    (wraps)
 // phs_offset is a design hook (0 in the base shell). The modulated setpoints
-// follow pulse_idx/pulse_dval by 2 clocks: 1 for the table read, 1 output
-// register; the sinusoid is added the clock it leaves the dds. dsp_core closes the loop on field_i/q; err_amp/err_phs are exported
+// follow pulse_idx/pulse_dval by 4 clocks: the table read, the table's
+// output register, the sum and the output register (saturate and clamp),
+// so the path from the table meets timing at 250 MHz; the sinusoid enters
+// the sum the clock it leaves the dds, 2 clocks before the setpoint.
+// dsp_core closes the loop on field_i/q; err_amp/err_phs are exported
 // for design hooks such as ALSU's phase_ramp. The registers come as one
 // loop_cfg_t (cfg_dsp.loop[n]); cfg.adc_chan selects field_i/q outside.
 module loop_ctrl
@@ -118,11 +121,15 @@ dds #(.DWLO(DWBB), .DWH(32)) sin_dds (
     .phase_out    (sin_phase)
 );
 
-// gates, aligned with the table read data (1 clock after the index)
-logic amp_mod_gate = 1'b0, phs_mod_gate = 1'b0;
+// the table read data registered (the BRAM's output register), and the
+// gates aligned with it (2 clocks after the index)
+logic signed [DWBB-1:0] amp_mod_r = 0, phs_mod_r = 0;
+logic [1:0] amp_mod_gate = '0, phs_mod_gate = '0;
 always_ff @(posedge dsp_clk) begin
-    amp_mod_gate <= in_mod && cfg.amp_mod_enable;
-    phs_mod_gate <= in_mod && cfg.phs_mod_enable;
+    amp_mod_r <= amp_mod;
+    phs_mod_r <= phs_mod;
+    amp_mod_gate <= {amp_mod_gate[0], in_mod && cfg.amp_mod_enable};
+    phs_mod_gate <= {phs_mod_gate[0], in_mod && cfg.phs_mod_enable};
 end
 
 // ---------------------------------------------------------------------------
@@ -132,21 +139,26 @@ localparam signed [DWBB-1:0] SAT_MAX = {1'b0, {(DWBB-1){1'b1}}};
 localparam signed [DWBB-1:0] SAT_MIN = {1'b1, {(DWBB-1){1'b0}}};
 localparam signed [DWBB-1:0] ZERO = 0;  // keeps the conditionals below signed
 
-// amplitude sum two bits wider (three terms), operands sign-extended, then saturated
+// amplitude sum two bits wider (three terms), operands sign-extended,
+// registered, then saturated and clamped
 localparam signed [DWBB+1:0] SUM_MAX = {{2{1'b0}}, SAT_MAX};
 localparam signed [DWBB+1:0] SUM_MIN = {{2{1'b1}}, SAT_MIN};
 wire signed [DWBB+1:0] amp_sp_x = {{2{cfg.amp_setpoint[DWBB-1]}}, cfg.amp_setpoint};
-wire signed [DWBB+1:0] amp_mod_x = amp_mod_gate ? {{2{amp_mod[DWBB-1]}}, amp_mod} : {(DWBB+2){1'b0}};
+wire signed [DWBB+1:0] amp_mod_x = amp_mod_gate[1] ? {{2{amp_mod_r[DWBB-1]}}, amp_mod_r} : {(DWBB+2){1'b0}};
 wire signed [DWBB+1:0] amp_sin_x = cfg.amp_sin_enable ? {{2{sin_mod[DWBB-1]}}, sin_mod} : {(DWBB+2){1'b0}};
-wire signed [DWBB+1:0] amp_sum = amp_sp_x + amp_mod_x + amp_sin_x;
+logic signed [DWBB+1:0] amp_sum = 0;
+logic signed [DWBB-1:0] phs_sum = 0;
+always_ff @(posedge dsp_clk) begin
+    amp_sum <= amp_sp_x + amp_mod_x + amp_sin_x;
+    phs_sum <= cfg.phs_setpoint + (phs_mod_gate[1] ? phs_mod_r : ZERO)
+               + (cfg.phs_sin_enable ? sin_mod : ZERO) + phs_offset;
+end
 wire signed [DWBB-1:0] amp_sat = (amp_sum > SUM_MAX) ? SAT_MAX :
                                  (amp_sum < SUM_MIN) ? SAT_MIN : amp_sum[DWBB-1:0];
 // open loop: clamp to max_amp_setpoint to avoid DAC saturation;
 // closed loop: the setpoint is compared with the measurement, no clamp
 wire signed [DWBB-1:0] amp_clamped = cfg.amp_enable ? amp_sat :
     (amp_sat > cfg.max_amp_setpoint ? cfg.max_amp_setpoint : amp_sat);
-wire signed [DWBB-1:0] phs_sum = cfg.phs_setpoint + (phs_mod_gate ? phs_mod : ZERO)
-                                + (cfg.phs_sin_enable ? sin_mod : ZERO) + phs_offset;
 
 logic signed [DWBB-1:0] amp_sp = 0, phs_sp = 0;
 always_ff @(posedge dsp_clk) begin

@@ -738,7 +738,7 @@ class TB_llrf_core:
                        lc.amp_setpoint_mod.value.to_signed(), lc.phs_setpoint_mod.value.to_signed())
                 exp = (model.pulse.dval, model.pulse.idx, model.amp_sp, model.phs_sp)
                 seen['dval'] += got[0]
-                seen['amp_gate'] += model.amp_mod_gate
+                seen['amp_gate'] += model.amp_mod_gate[0]
                 if k >= 3 and got != exp and len(errors) < 5:
                     errors.append(f"cycle {k}: (dval, idx, amp, phs) {got}, expected {exp}")
 

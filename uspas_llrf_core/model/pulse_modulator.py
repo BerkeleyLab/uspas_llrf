@@ -66,9 +66,10 @@ class PulseModulator:
     """loop_ctrl.sv pulse counter, modulation tables, sinusoidal modulation
     and modulated setpoints.
 
-    The setpoints follow pulse_idx/pulse_dval by 2 clocks: the table read
-    (dpram latches the index) and the output register. The sinusoid is not
-    gated by the pulse: when enabled, the dds output of that clock is added.
+    The setpoints follow pulse_idx/pulse_dval by 4 clocks: the table read
+    (dpram latches the index), the table's output register, the sum and the
+    output register (saturate and clamp). The sinusoid is not gated by the
+    pulse: when enabled, the dds output of that clock enters the sum.
     """
 
     def __init__(self, dwbb=18, pulse_aw=32, mod_aw=14):
@@ -96,8 +97,12 @@ class PulseModulator:
         self.amp_loop_enable = 0
         # registers
         self.mod_addr = 0
-        self.amp_mod_gate = 0
-        self.phs_mod_gate = 0
+        self.amp_mod_r = 0      # the table's output register
+        self.phs_mod_r = 0
+        self.amp_mod_gate = [0, 0]  # aligned with the index, then with amp_mod_r
+        self.phs_mod_gate = [0, 0]
+        self.amp_sum = 0
+        self.phs_sum = 0
         self.amp_sp = 0
         self.phs_sp = 0
 
@@ -114,16 +119,19 @@ class PulseModulator:
         in_mod = p.dval and p.idx < mod_len
         amp_mod = wrap_signed(self.amp_mod_table[self.mod_addr], self.dwbb)
         phs_mod = wrap_signed(self.phs_mod_table[self.mod_addr], self.dwbb)
-        amp = self.sat(self.amp_setpoint + (amp_mod if self.amp_mod_gate else 0)
-                       + (sin if self.amp_sin_enable else 0))
+        amp_sum = (self.amp_setpoint + (self.amp_mod_r if self.amp_mod_gate[1] else 0)
+                   + (sin if self.amp_sin_enable else 0))
+        phs_sum = wrap_signed(self.phs_setpoint + (self.phs_mod_r if self.phs_mod_gate[1] else 0)
+                              + (sin if self.phs_sin_enable else 0) + self.phs_offset, self.dwbb)
+        amp = self.sat(self.amp_sum)
         if not self.amp_loop_enable and amp > self.max_amp_setpoint:
             amp = self.max_amp_setpoint
-        phs = wrap_signed(self.phs_setpoint + (phs_mod if self.phs_mod_gate else 0)
-                          + (sin if self.phs_sin_enable else 0) + self.phs_offset, self.dwbb)
         # commit
-        self.amp_sp, self.phs_sp = amp, phs
-        self.amp_mod_gate = int(in_mod and self.amp_mod_enable)
-        self.phs_mod_gate = int(in_mod and self.phs_mod_enable)
+        self.amp_sp, self.phs_sp = amp, self.phs_sum
+        self.amp_sum, self.phs_sum = amp_sum, phs_sum
+        self.amp_mod_r, self.phs_mod_r = amp_mod, phs_mod
+        self.amp_mod_gate = [int(in_mod and self.amp_mod_enable), self.amp_mod_gate[0]]
+        self.phs_mod_gate = [int(in_mod and self.phs_mod_enable), self.phs_mod_gate[0]]
         self.mod_addr = p.idx & (self.mod_size - 1)
         p.step(trigger, self.pulse_start, self.pulse_high_len, 1, self.res_shift)
 

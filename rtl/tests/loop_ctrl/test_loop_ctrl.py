@@ -44,8 +44,12 @@ class TB:
     async def monitor(self):
         dut, m = self.dut, self.model
         sin = 0  # dds output before the edge, read in the previous ReadOnly
+        # the setpoint pipeline (4 registers) still holds the previous test's
+        # values: compare once the zeroed configuration has filled it
+        warmup = 4
         while True:
             await RisingEdge(dut.dsp_clk)
+            warmup = max(warmup - 1, 0)
             for name in CFG_UNSIGNED:
                 setattr(m, name, int(getattr(dut, name).value))
             for name in CFG_SIGNED:
@@ -65,7 +69,7 @@ class TB:
                    'drive_on': drive_on}
             if not drive_on and (dut.drive_i.value.to_signed() or dut.drive_q.value.to_signed()):
                 got['drive_zero'], exp['drive_zero'] = 0, 1
-            if got != exp and len(self.errors) < 5:
+            if not warmup and got != exp and len(self.errors) < 5:
                 self.errors.append(f"t={cocotb.utils.get_sim_time('ns')} ns: got {got}, expected {exp}")
 
     def check(self):
