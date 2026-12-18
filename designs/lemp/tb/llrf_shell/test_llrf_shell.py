@@ -135,8 +135,8 @@ async def test_dac_permit(dut):
     await tb.lb.write_reg('wave_trig_sel', int(WaveTrigSel.Software))
     lc = [tb.sig('loops').gen_loops[n].loop_ctrl for n in range(2)]
 
-    async def drive_on():
-        await ClockCycles(dut.dsp_clk, 4)
+    async def drive_on():  # the write's crossing into dsp_clk and the registered permit (D46)
+        await ClockCycles(dut.dsp_clk, 8)
         return [int(c.drive_on.value) for c in lc]
 
     assert await drive_on() == [1, 1]

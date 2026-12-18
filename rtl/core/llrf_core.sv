@@ -14,6 +14,7 @@ module llrf_core
     parameter integer CBUF_DW = 24,
     parameter integer CBUF_AW = MAP_CBUF_AW,  // circle buffer depth; at most the map's window (sim: less)
     parameter integer SIG_BUF_AW = MAP_SIG_BUF_AW,  // buffer depth; at most the map's windows (sim: less)
+    parameter integer LB_RD_PIPE = 0,  // read cycles the readback mux adds (D46): READ_DELAY 3 + LB_RD_PIPE
     localparam integer CIC_SHIFT_BASE = 7,
     localparam integer INLK_SHIFT_BASE = 11, // near 2*np.log2(CIC_BASE_PERIOD) + 2
     localparam integer MON_RW = 44           // must <= 44, see ccfilt.v:51
@@ -98,7 +99,7 @@ wire [31:0] rd_amp_ff [N_DRIVE];    // feed-forward tables (loop_ctrl)
 wire [31:0] rd_phs_ff [N_DRIVE];
 wire [N_DRIVE-1:0] wr_amp_ff, wr_phs_ff;
 
-llrf_shell_regs regs (
+llrf_shell_regs #(.LB_RD_PIPE(LB_RD_PIPE)) regs (
     .lb_clk(lb_clk), .lb_addr(lb_addr), .lb_write(lb_write), .lb_read(lb_read),
     .lb_wdata(lb_wdata), .lb_prefill(lb_prefill), .lb_rdata(lb_rdata), .lb_addr_d1(lb_addr_d1),
     .dsp_clk(dsp_clk), .dac_clk(dac_clk), .gt_rxclk(evr_clk),
@@ -146,13 +147,22 @@ logic arc_reset_out;
 assign external_permit_in = cfg_dsp.ext_permit_bypass ? 1'b1 : (drive_permit_sync && slow_permit_sync);
 assign hpa_permit_out = hpa_osc_permit;
 assign internal_permit_out = hpa_osc_permit && inlk_arc_permit;
-wire [0:0] sum_drive_enable = internal_permit_out && external_permit_in;
 
 wire [N_DRIVE-1:0] soft_drive_enable = {cfg_dsp.soft_drive1_enable, cfg_dsp.soft_drive0_enable};
 wire [N_DRIVE-1:0] drv_pulse_mode = {cfg_dsp.drv1_pulse_mode, cfg_dsp.drv0_pulse_mode};
-// each loop's drive enable: the loops gate their drive with it (D40, D41)
-wire [N_DRIVE-1:0] drive_enable = soft_drive_enable & drive_arm & {N_DRIVE{sum_drive_enable}};
-assign permit_out = '{fast_permit: internal_permit_out,  // to RF drive control and the PLC
+// The permits are registered once after the interlock and permit logic
+// (D46): a trip turns the drive off one dsp_clk later, and the gating they
+// fan out to (the loops' drive, the waveform recorders, the guest's DAC
+// path) starts at a register. Each loop's drive enable gates its drive
+// (D40, D41). They boot 0, as the interlock latch does.
+logic [0:0] fast_permit = 1'b0, sum_drive_enable = 1'b0;
+logic [N_DRIVE-1:0] drive_enable = '0;
+always_ff @(posedge dsp_clk) begin
+    fast_permit <= internal_permit_out;
+    sum_drive_enable <= internal_permit_out && external_permit_in;
+    drive_enable <= soft_drive_enable & drive_arm & {N_DRIVE{internal_permit_out && external_permit_in}};
+end
+assign permit_out = '{fast_permit: fast_permit,  // to RF drive control and the PLC
                       drive_enable: drive_enable, hpa_permit: hpa_permit_out,
                       arc_test: arc_test_out, arc_reset: arc_reset_out};
 

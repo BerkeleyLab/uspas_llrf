@@ -25,6 +25,7 @@ module llrf_core_flat
     parameter integer CBUF_AW = llrf_shell_regmap_pkg::MAP_CBUF_AW,
     parameter integer SIG_BUF_AW = llrf_shell_regmap_pkg::MAP_SIG_BUF_AW,
     parameter integer BUS_AXIL = 1,
+    parameter integer LB_RD_PIPE = 0,   // read cycles the readback mux adds (fast lb_clk, D46); READ_DELAY 3 + LB_RD_PIPE, the bridge's or the localbus master's
     parameter integer AXI_AW = LB_ADW + 2,
     parameter integer N_IN = N_ADC,
     parameter integer AXIS = 0,
@@ -104,7 +105,8 @@ lb_req_t lb_req;
 wire [LB_DW-1:0] core_rdata;
 assign lb_rdata = core_rdata;
 if (BUS_AXIL != 0) begin : axil
-    axil_lb_bridge #(.AXI_AW(AXI_AW), .PREFILL_ADDR(llrf_shell_regmap_pkg::MAP_DSP_STATUS_ADDR)) bridge (
+    axil_lb_bridge #(.AXI_AW(AXI_AW), .READ_DELAY(3 + LB_RD_PIPE),
+        .PREFILL_ADDR(llrf_shell_regmap_pkg::MAP_DSP_STATUS_ADDR)) bridge (
         .s_axi_aclk(lb_clk), .s_axi_aresetn(s_axi_aresetn),
         .s_axi_awaddr(s_axi_awaddr), .s_axi_awvalid(s_axi_awvalid), .s_axi_awready(s_axi_awready),
         .s_axi_wdata(s_axi_wdata), .s_axi_wstrb(s_axi_wstrb), .s_axi_wvalid(s_axi_wvalid),
@@ -176,7 +178,7 @@ bb_t phs_offset [N_DRIVE];
 logic [PULSE_AW-1:0] pulse_cycle [N_DRIVE];
 always_comb phs_offset = '{default: '0};
 
-llrf_core #(.CBUF_AW(CBUF_AW), .SIG_BUF_AW(SIG_BUF_AW)) core (
+llrf_core #(.CBUF_AW(CBUF_AW), .SIG_BUF_AW(SIG_BUF_AW), .LB_RD_PIPE(LB_RD_PIPE)) core (
     .lb_clk(lb_clk), .lb_req(lb_req), .lb_rdata(core_rdata),
     .dac_clk(dsp_clk), .evr_clk(dsp_clk), .cfg_dsp(), .cfg_dac(), .cfg_evr(),
     .status_lb_platform('0),
