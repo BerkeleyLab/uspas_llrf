@@ -67,3 +67,25 @@ async def test_soft_drive_enable(dut):
 @cocotb.test(timeout_time=100, timeout_unit='us')
 async def test_arc_inlk(dut):
     await make_tb(dut).test_arc_inlk()
+
+
+# The loop's delay limit (doc/loop_latency.md): the core's own delay (the two
+# CORDICs of dsp_core, 21 clocks each, and the PI) and its step and
+# disturbance settling on the loopback, at test_close_loop's gains, with and
+# without loop_delay clocks more. At 4 times those gains, or 90 clocks more,
+# the loop oscillates: measured and logged, not asserted.
+LOOP_LATENCY = 45
+SETTLING = {(0, 1): (1100, 350), (45, 1): (3600, 2500)}  # (step, disturbance) bounds, dsp clocks to 0.1 %
+
+
+@cocotb.test(timeout_time=400, timeout_unit='us')
+@cocotb.parametrize(loop_delay=[0, 45, 90], gain=[1, 4])
+async def test_loop_settling(dut, loop_delay, gain):
+    tb = make_tb(dut, amp_exp=50000, phs_exp=45)
+    tb.loop_delay = loop_delay
+    res = await tb.measure_loop_settling('loop0', gain=gain)
+    if (loop_delay, gain) in SETTLING:
+        assert res['latency'] == LOOP_LATENCY, res
+        step, dist = SETTLING[loop_delay, gain]
+        assert res['step'] is not None and res['step'] <= step, res
+        assert res['disturbance'] is not None and res['disturbance'] <= dist, res

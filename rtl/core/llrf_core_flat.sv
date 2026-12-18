@@ -22,7 +22,7 @@
 module llrf_core_flat
     import llrf_core_pkg::*;
 #(
-    parameter integer CBUF_AW = 16,
+    parameter integer CBUF_AW = llrf_shell_regmap_pkg::MAP_CBUF_AW,
     parameter integer SIG_BUF_AW = llrf_shell_regmap_pkg::MAP_SIG_BUF_AW,
     parameter integer BUS_AXIL = 1,
     parameter integer AXI_AW = LB_ADW + 2,

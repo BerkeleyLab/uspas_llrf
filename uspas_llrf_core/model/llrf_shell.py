@@ -43,6 +43,11 @@ class LLRFShell(LLRFLoop):
 
     def init_modules(self):
         """ Assemble DSP modules """
+        # the non-IQ down-converter's output repeats every DEN_DDS clocks; the
+        # CIC averages whole repeats (a core fed baseband I/Q has no such limit)
+        if self.config['CIC_BASE_PERIOD'] % self.den:
+            raise ValueError(f"CIC_BASE_PERIOD {self.config['CIC_BASE_PERIOD']} "
+                             f"is not a multiple of DEN_DDS {self.den}")
         self.rx = RX(num=self.num, den=self.den, dds_amp=self.config['LO_AMP'])
         # compensate RX phase gain by rx.dds
         self.rx.dds.phase_shift_deg = -np.angle(self.rx.gain, deg=True)

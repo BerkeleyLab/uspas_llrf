@@ -15,7 +15,8 @@ From a register-map configuration (a design file, see designs/) it writes:
 - llrf_core_ip.v: a Verilog-2001 top over rtl/core/llrf_core_flat.sv with
   literal widths and one port per channel (a block design takes it as a
   module reference); the bus (AXI4-Lite or localbus) and the signal I/O
-  (baseband or AXI-Stream) are chosen here;
+  (baseband or AXI-Stream) are chosen here; its CBUF_AW and SIG_BUF_AW
+  default to the map's windows;
 - llrf_core_ip.f (paths relative to the directory), llrf_core_ip.core
   (FuseSoC CAPI2) and llrf_regs_addr.h (C header, c_header.py).
 
@@ -24,6 +25,11 @@ the top and the copied files included, is renamed with the prefix, so the
 IP cannot collide with a guest's own modules of the same names (its
 bedrock, say) in one project, and two IPs of different configurations can
 sit side by side.
+
+--cbuf-aw sets the circle buffer's depth (2^N words a bank) instead of the
+design's (CBUF_AW, default 16): the IP's CBUF_AW and the map's circle_data
+window together, so a guest that needs a shorter buffer (fewer block RAMs,
+or timing at a faster clock) reads exactly the words it records.
 
 Every generated file starts with a stamp naming the generator, its version
 and its arguments.
@@ -218,7 +224,7 @@ def top_v(cfg, w, stamp):
             f"{n_in} receive channel(s) and {nd} drive(s) on dsp_clk, "
             f"{'AXI-Stream' if axis else 'baseband'}. See rtl/core/llrf_core_flat.sv.\n"
             f"module {TOP} #(\n"
-            f"    parameter integer CBUF_AW = 16,\n"
+            f"    parameter integer CBUF_AW = {cfg['cbuf_aw']},\n"
             f"    parameter integer SIG_BUF_AW = {cfg['sig_buf_aw']}\n"
             f") (\n{plist}\n);\n\n"
             f"llrf_core_flat #(\n    " + ',\n    '.join(params) + "\n) flat (\n    "
@@ -269,7 +275,7 @@ def core_file(files, stamp_text, ver, top=TOP):
 
 
 def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out=4,
-             bedrock=None, outdir='llrf_core_ip', force=False, argv=None, prefix=''):
+             bedrock=None, outdir='llrf_core_ip', force=False, argv=None, prefix='', cbuf_aw=None):
     """Write the IP directory; returns its __metadata__."""
     out = Path(outdir)
     if out.exists() and any(out.iterdir()) and not force:
@@ -292,10 +298,12 @@ def generate(design=None, bus='axil', io='plain', n_in=None, samp_in=2, samp_out
         raise SystemExit("--samp-out must be twice a power of 2")
     if prefix and not re.fullmatch(r'[A-Za-z_]\w*', prefix):
         raise SystemExit("--prefix must start an identifier: a letter or _, then letters, digits or _")
+    if cbuf_aw is not None and not 1 <= cbuf_aw <= regmap.CBUF_MAX_AW:
+        raise SystemExit(f"--cbuf-aw must be 1 to {regmap.CBUF_MAX_AW}")
     dfile, label = resolve_design(design)
-    m = regmap.load_map(str(dfile) if dfile else None)
+    m = regmap.load_map(str(dfile) if dfile else None, cbuf_aw)
     cfg = dict(bus=bus, io=io, n_in=n_in, samp_in=samp_in, samp_out=samp_out,
-               axi_aw=w['LB_ADW'] + 2, raw_adc_buf=m.raw_adc_buf, sig_buf_aw=m.sig_buf_aw)
+               axi_aw=w['LB_ADW'] + 2, raw_adc_buf=m.raw_adc_buf, sig_buf_aw=m.sig_buf_aw, cbuf_aw=m.cbuf_aw)
     ver = version()
     cmd = 'uspas-llrf-core gen ' + shlex.join(argv if argv is not None else
                                               ['--design', label, '--bus', bus, '--io', io])
@@ -349,6 +357,9 @@ def main(argv=None):
     p.add_argument('--samp-in', type=int, default=2, help='AXI-Stream samples per beat in (default: 2)')
     p.add_argument('--samp-out', type=int, default=4,
                    help='AXI-Stream samples per beat out, I/Q interleaved (default: 4)')
+    p.add_argument('--cbuf-aw', type=int,
+                   help="circle buffer depth, 2^N words a bank: the IP's CBUF_AW and the map's circle_data window "
+                        "(default: the design's, 16)")
     p.add_argument('--bedrock', help="the guest's bedrock checkout (default: the shipped files)")
     p.add_argument('--prefix', default='',
                    help='prefix for every module and package name in the IP, the top included (default: none)')
@@ -367,7 +378,7 @@ def main(argv=None):
         if not x.startswith(('-o', '--outdir=')):
             stamp_argv.append(x)
     meta = generate(a.design, a.bus, a.io, a.n_in, a.samp_in, a.samp_out, a.bedrock, a.outdir,
-                    a.force, stamp_argv, a.prefix)
+                    a.force, stamp_argv, a.prefix, a.cbuf_aw)
     print(f"{a.outdir}: {a.prefix}{TOP} ({meta['design']}, {a.bus}, {a.io})")
     for f in meta['bedrock']['differs_from_shipped']:
         print(f"  bedrock/{f} differs from the shipped file")

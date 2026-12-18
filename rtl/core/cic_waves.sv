@@ -220,7 +220,7 @@ module cic_waves #(
     //     for adc_min / adc_max, timestamp, waveform status,
     //     and snap for validation of a waveform if register changed in between
     // ---------------------
-    wire [15:0] cbuf_stat2_lsb = cbuf_stat2;
+    wire [15:0] cbuf_stat2_lsb = 16'(cbuf_stat2);  // CBUF_AW <= 16: zero-extended
     slow_bridge_shell #(.AW(7), .DW(DW), .N_CH(N_ADC), .N_AUX(N_SLOW_AUX)) slow_bridge (
         .lb_clk         (lb_clk),
         .lb_addr        (lb_addr[6:0]),

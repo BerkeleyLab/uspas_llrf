@@ -3,13 +3,14 @@ include $(TOP)settings.mk
 
 # llrf_core_ip, the IP that `uspas-llrf-core gen` writes (step 19d), from the
 # core-only map: ip_axis/ (AXI4-Lite, AXI-Stream, 2 receive channels) and
-# ip_plain/ (localbus, baseband, all channels, module names prefixed ulc_).
+# ip_plain/ (localbus, baseband, all channels, module names prefixed ulc_,
+# a 2^13 circle buffer).
 # Both are linted from their own file lists (Verilator -F: paths relative to
 # the list), ip_plain together with guest_modules.v, modules of the
 # unprefixed names; the cocotb smoke test runs on ip_axis/.
 IPS = ip_axis ip_plain
 GEN_ARGS_ip_axis  = --bus axil --io axis --n-in 2
-GEN_ARGS_ip_plain = --bus lb --io plain --prefix ulc_
+GEN_ARGS_ip_plain = --bus lb --io plain --prefix ulc_ --cbuf-aw 13
 LINT_TOP_ip_axis  = llrf_core_ip
 LINT_TOP_ip_plain = ulc_llrf_core_ip
 LINT_EXTRA_ip_plain = guest_modules.v

@@ -118,6 +118,11 @@ class LLRFApp(LEEPDevice):
         return 1 << self.regmap['adc0_i_buf']['addr_width']
 
     @property
+    def cbuf_len(self):
+        """Circle buffer depth, one bank: 2**CBUF_AW words, from the ROM regmap"""
+        return 1 << self.regmap['circle_data']['addr_width']
+
+    @property
     def cic_n_chan(self):
         return bin(self.chan_keep).count('1')
 
@@ -490,8 +495,8 @@ class LLRFApp(LEEPDevice):
         """
         self.take_cbuf(timeout=timeout)
         d = np.array(self.read_reg('circle_data'))
-        # total 2**16 samples, needs to truncate and reshape to (n_chan, 2**16/n_chan) for decoding
-        max_samples = 2**16 // self.cic_n_chan // 2
+        # cbuf_len words of interleaved I/Q: whole samples of every kept channel, for decoding
+        max_samples = self.cbuf_len // self.cic_n_chan // 2
         logger.debug(f"Truncating circle buffer data to {max_samples} samples per channel")
         return d[:max_samples * 2 * self.cic_n_chan]
 

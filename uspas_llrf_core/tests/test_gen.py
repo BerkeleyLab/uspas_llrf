@@ -139,13 +139,31 @@ def test_prefix(ip, tmp_path):
     assert '    toplevel: ulc_llrf_core_ip' in (out / 'llrf_core_ip.core').read_text()
 
 
+def test_cbuf_aw(ip, tmp_path):
+    """--cbuf-aw: the IP's CBUF_AW default, the map's circle_data window and
+    MAP_CBUF_AW follow it, recorded in the metadata; the C header's window
+    too. Without it, the design's (16)."""
+    regs = json.loads((ip / 'gen/llrf_shell.json').read_text())
+    assert regs['circle_data']['addr_width'] == 16 and regs['__metadata__']['config']['cbuf_aw'] == 16
+    out = tmp_path / 'ip'
+    main(['gen', '--io', 'axis', '--n-in', '3', '--samp-in', '4', '--cbuf-aw', '13', '-o', str(out)])
+    regs = json.loads((out / 'gen/llrf_shell.json').read_text())
+    assert regs['circle_data']['addr_width'] == 13 and regs['__metadata__']['config']['cbuf_aw'] == 13
+    assert '    parameter integer CBUF_AW = 13,\n' in (out / 'llrf_core_ip.v').read_text()
+    assert 'localparam int MAP_CBUF_AW = 13;' in (out / 'gen/llrf_shell_regmap_pkg.sv').read_text()
+    others = {k: v for k, v in regs.items() if k not in ('circle_data', '__metadata__')}
+    assert others == {k: v for k, v in json.loads((ip / 'gen/llrf_shell.json').read_text()).items()
+                      if k not in ('circle_data', '__metadata__')}
+
+
 def test_checks(tmp_path):
     (tmp_path / 'full').mkdir()
     (tmp_path / 'full' / 'x').write_text('')
     with pytest.raises(SystemExit, match='not empty'):
         gen.generate(outdir=tmp_path / 'full')
     for kw, msg in ((dict(n_in=0), 'n-in'), (dict(n_in=9), 'n-in'), (dict(samp_in=3), 'samp-in'),
-                    (dict(samp_out=6), 'samp-out'), (dict(design='nonesuch'), 'unknown design'),
+                    (dict(samp_out=6), 'samp-out'), (dict(cbuf_aw=0), 'cbuf-aw'), (dict(cbuf_aw=17), 'cbuf-aw'),
+                    (dict(design='nonesuch'), 'unknown design'),
                     (dict(prefix='1x_'), 'prefix'), (dict(prefix='a-b'), 'prefix')):
         with pytest.raises(SystemExit, match=msg):
             gen.generate(outdir=tmp_path / 'ip', **kw)

@@ -20,7 +20,15 @@
 // output register, the sum and the output register (saturate and clamp),
 // so the path from the table meets timing at 250 MHz; the sinusoid enters
 // the sum the clock it leaves the dds, 2 clocks before the setpoint.
-// dsp_core closes the loop on field_i/q; err_amp/err_phs are exported
+// dsp_core closes the loop on field_i/q. Its PI controllers are held in
+// reset while the drive is gated off (drive_on low: between pulses, or
+// without the permit), so each pulse starts from a cleared integrator
+// instead of one wound up on the error while nothing was driven. The reset
+// is released 4 clocks after drive_on rises, when the pulse's modulated
+// setpoints reach dsp_core, so the PI never integrates the error against
+// the setpoint from before the pulse; and the
+// amplitude drive is clamped to +-max_amp_setpoint in closed loop as in
+// open loop (pi_scalar, with anti-windup). err_amp/err_phs are exported
 // for design hooks such as ALSU's phase_ramp. The registers come as one
 // loop_cfg_t (cfg_dsp.loop[n]); cfg.adc_chan selects field_i/q outside.
 module loop_ctrl
@@ -172,6 +180,11 @@ assign phs_setpoint_mod = phs_sp;
 // Feedback controller in baseband
 // ---------------------------------------------------------------------------
 wire signed [DWBB-1:0] drive_i_ctl, drive_q_ctl;
+// drive_on as the modulated setpoints see it (4 clocks later): the PI runs
+// while both are high
+logic [3:0] drive_on_d = '0;
+always_ff @(posedge dsp_clk) drive_on_d <= {drive_on_d[2:0], drive_on};
+wire pi_hold = ~drive_on | ~drive_on_d[3];
 dsp_core #(.KW(DWBB), .EW(EW)) feedback (
     .clk              (dsp_clk),
     .reset            (dsp_reset),
@@ -189,10 +202,11 @@ dsp_core #(.KW(DWBB), .EW(EW)) feedback (
     .Kp_phs           (cfg.Kp_phs),
     .Ki_amp           (cfg.Ki_amp),
     .Ki_phs           (cfg.Ki_phs),
+    .max_amp          (cfg.max_amp_setpoint),
     .amp_loop_enable  (cfg.amp_enable),
     .phs_loop_enable  (cfg.phs_enable),
-    .amp_loop_reset   (cfg.amp_reset),
-    .phs_loop_reset   (cfg.phs_reset),
+    .amp_loop_reset   (cfg.amp_reset | pi_hold),
+    .phs_loop_reset   (cfg.phs_reset | pi_hold),
     .err_out_amp      (err_amp),
     .err_out_phs      (err_phs)
 );

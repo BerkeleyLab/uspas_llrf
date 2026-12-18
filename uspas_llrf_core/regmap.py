@@ -18,7 +18,8 @@ Outputs, written by the command line below:
 - llrf_core_cfg_pkg.sv: the core's configuration, N_ADC, N_DRIVE and
   RAW_ADC_BUF, which llrf_core_pkg.sv imports;
 - llrf_shell_regmap_pkg.sv: cfg_<domain>_t and status_<domain>_t structs,
-  ADDR_* constants, MAP_SIG_BUF_AW, MAP_MOD_AW and MAP_DSP_STATUS_ADDR
+  ADDR_* constants, MAP_SIG_BUF_AW, MAP_MOD_AW, MAP_CBUF_AW and
+  MAP_DSP_STATUS_ADDR
   (slot 0 of the dsp status bank, axil_lb_bridge's prefill address). The
   registers of a block instance form one field of the block's config type,
   cfg_<domain>.<inst> of type <inst>_cfg_t (llrf_core_pkg.sv, or
@@ -64,6 +65,8 @@ MOD_AW = 14          # modulation table depth 2^MOD_AW (loop_ctrl)
 MOD_BASE = 0x20000   # amplitude and phase tables of each loop (§1.1)
 DSP_STATUS_BASE = 0x20  # the dsp_clk status bank; a read of slot 0 prefills it (axil_lb_bridge)
 CBUF_BASE = 0x30000
+CBUF_AW = 16          # circle buffer depth 2^CBUF_AW per bank; designs and gen --cbuf-aw may lower it
+CBUF_MAX_AW = ((1 << (LB_HI + 1)) - CBUF_BASE).bit_length() - 1  # the window ends at the segment's top
 DESIGNS_DIR = Path(__file__).resolve().parents[1] / 'designs'
 
 # Renames and additions against the step-1 baseline JSON; test_regmap_compat
@@ -142,7 +145,8 @@ def loop_reg(n, port, width=1, **kw):
 def loop_regs(n):
     w = 18
     return [loop_reg(n, 'amp_setpoint', w, signed=True, init=0),
-            loop_reg(n, 'max_amp_setpoint', w, signed=True, init=0),
+            loop_reg(n, 'max_amp_setpoint', w, signed=True, init=0,
+                     description='amplitude drive limit (+-), open and closed loop'),
             loop_reg(n, 'phs_setpoint', w, signed=True, init=0),
             loop_reg(n, 'Kp_amp', w, signed=True, init=0),
             loop_reg(n, 'Kp_phs', w, signed=True, init=0),
@@ -323,9 +327,11 @@ def sig_buf_bases(sig_buf_aw, raw_adc_buf=True):
     return raw, i_base, q_base
 
 
-def base_blocks(sig_buf_aw=SIG_BUF_AW, raw_adc_buf=True):
+def base_blocks(sig_buf_aw=SIG_BUF_AW, raw_adc_buf=True, cbuf_aw=CBUF_AW):
     """Readback windows shared by the designs; raw_adc_buf: the raw ADC
-    buffers and their ready bits (sig_buf_ready)."""
+    buffers and their ready bits (sig_buf_ready); cbuf_aw: the circle
+    buffer's window, one bank of the buffer."""
+    assert 1 <= cbuf_aw <= CBUF_MAX_AW, f"CBUF_AW {cbuf_aw}: 1 to {CBUF_MAX_AW}"
     sig = [f'adc{c}' for c in range(N_ADC)] + [f'drv{n}' for n in range(N_DRIVE)]
     size = 1 << sig_buf_aw
     raw, i_base, q_base = sig_buf_bases(sig_buf_aw, raw_adc_buf)
@@ -350,7 +356,7 @@ def base_blocks(sig_buf_aw=SIG_BUF_AW, raw_adc_buf=True):
         *[Block(f'loop{n}_{x}_mod', MOD_BASE + ((2 * n + ix) << MOD_AW), MOD_AW, 18, f'rd_{x}_mod', n,
                 signed=True, write=True, description=f'loop {n} {x} modulation table')
           for n in range(N_DRIVE) for ix, x in enumerate(('amp', 'phs'))],
-        Block('circle_data', CBUF_BASE, 16, 24, 'rd_cbuf', signed=True),
+        Block('circle_data', CBUF_BASE, cbuf_aw, 24, 'rd_cbuf', signed=True),
     ]
 
 
@@ -371,6 +377,7 @@ def base_aliases():
 class RegMap(regdecl.RegMap):
     sig_buf_aw: int = SIG_BUF_AW
     raw_adc_buf: bool = True
+    cbuf_aw: int = CBUF_AW
 
 
 def init_registers(regs):
@@ -500,6 +507,7 @@ def pkg_sv(m, source):
     out.append(f"    localparam int MIRROR_WIDTH = {mirror_aw};\n")
     out.append(f"    localparam int MAP_SIG_BUF_AW = {m.sig_buf_aw};  // signal buffer windows\n")
     out.append(f"    localparam int MAP_MOD_AW = {MOD_AW};  // modulation table windows\n")
+    out.append(f"    localparam int MAP_CBUF_AW = {m.cbuf_aw};  // circle buffer window\n")
     out.append(f"    localparam logic [{LB_HI}:0] MAP_DSP_STATUS_ADDR = 18'h{DSP_STATUS_BASE:05x};"
                "  // dsp status bank, slot 0\n")
     for r in m.regs:
@@ -652,7 +660,7 @@ def design_file(design):
 
 def design_scope(fname=None):
     """Namespace of designs/<d>/design.py (empty for the base map). It may
-    define SIG_BUF_AW, PLATFORM (the PLATFORM_BLOCKS the design has),
+    define SIG_BUF_AW, CBUF_AW, PLATFORM (the PLATFORM_BLOCKS the design has),
     RAW_ADC_BUF, design(rm) returning the registers, status(rm) returning
     the status words and aliases(rm, m) returning extra aliases; rm is this
     module."""
@@ -675,20 +683,21 @@ def load_design(fname=None):
     return regs
 
 
-def load_map(fname=None):
+def load_map(fname=None, cbuf_aw=None):
     """Register map of a design: registers from load_design(), status words
     from status(rm) or the base (without the platform blocks the design
-    leaves out), blocks with the design's SIG_BUF_AW and RAW_ADC_BUF, and
-    aliases."""
+    leaves out), blocks with the design's SIG_BUF_AW, CBUF_AW (cbuf_aw, if
+    given, instead) and RAW_ADC_BUF, and aliases."""
     import sys
     rm = sys.modules[__name__]
     scope = design_scope(fname)
     sig_buf_aw = scope.get('SIG_BUF_AW', SIG_BUF_AW)
     raw_adc_buf = scope.get('RAW_ADC_BUF', True)
+    cbuf_aw = scope.get('CBUF_AW', CBUF_AW) if cbuf_aw is None else cbuf_aw
     drop = platform_drop(scope.get('PLATFORM', BASE_PLATFORM))
     status = [s for s in scope.get('status', lambda rm: rm.base_status())(rm) if s.name not in drop]
-    m = RegMap(load_design(fname), status, base_blocks(sig_buf_aw, raw_adc_buf), base_aliases(),
-               sig_buf_aw, raw_adc_buf)
+    m = RegMap(load_design(fname), status, base_blocks(sig_buf_aw, raw_adc_buf, cbuf_aw), base_aliases(),
+               sig_buf_aw, raw_adc_buf, cbuf_aw)
     if 'aliases' in scope:
         m.aliases += scope['aliases'](rm, m)
     windows(m)

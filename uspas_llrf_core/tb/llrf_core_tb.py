@@ -5,7 +5,8 @@ model of the expected values.
 TB_llrf_core runs them on the IP that `uspas-llrf-core gen` writes
 (llrf_core_ip, AXI4-Lite and baseband I/O): the phase reference channel is
 driven with a constant phasor, and the active loop's drive is looped back,
-with no latency, to the loopback and feedback channels. Its expected values
+with no latency (loop_delay clocks for test_loop_settling), to the loopback
+and feedback channels. Its expected values
 come from model/llrf_core.py (LLRFCore). `uspas-llrf-core test` builds and
 runs it from the installed package (runner.py).
 
@@ -16,6 +17,7 @@ make_model, make_master, start_clocks, start_stimulus, select_drive, the
 scopes of the core's signals (core_scopes, core_loops), raw_adc and the ARC
 detector outputs (arc_test_out, arc_reset_out).
 """
+import collections
 import logging
 import os
 import random
@@ -39,6 +41,8 @@ from ..utils import clip_int, dsp_config, wrap_phase
 
 class TB_llrf_core:
     raw_adc = False  # the map has the raw ADC buffers and the ADC min/max (the shell's)
+    loop_delay = 0  # dsp clocks of delay in the loopback (converters, cables): test_loop_settling
+    loop_disturb = 0j  # added to the looped-back drive: test_loop_settling
     design = CORE_ONLY  # the design file of the IP's register map (the model's boot-time registers)
 
     def __init__(self, dut, f_config='USPAS', wave_samp_per=1,
@@ -169,14 +173,18 @@ class TB_llrf_core:
             self.rx(ch, sig + complex(random.randint(-noise_amp, noise_amp), random.randint(-noise_amp, noise_amp)))
 
     async def loopback(self, chans):
-        """The active loop's drive to the receive channels chans, with no latency."""
+        """The active loop's drive to the receive channels chans, loop_delay
+        dsp clocks later (0 for none: the same clock), plus loop_disturb."""
         dut = self.dut
+        line = collections.deque()
         while True:
             await RisingEdge(dut.dsp_clk)
             n = self.drive_loop
-            v = complex(getattr(dut, f'drive{n}_i').value.to_signed(), getattr(dut, f'drive{n}_q').value.to_signed())
+            line.append(complex(getattr(dut, f'drive{n}_i').value.to_signed(),
+                                getattr(dut, f'drive{n}_q').value.to_signed()))
+            v = line.popleft() if len(line) > self.loop_delay else 0j
             for ch in chans:
-                self.rx(ch, v, immediate=True)
+                self.rx(ch, v + self.loop_disturb, immediate=True)
 
     # --- common
 
@@ -394,6 +402,70 @@ class TB_llrf_core:
         inlk_meas = await self.read_inlk_task(self.feedback_adc)
         self.check_sig(inlk_meas / self.llrf.inlk_gain,
                        sig_name='feedback_adc')
+
+    async def record_loop(self, loop, n):
+        """n dsp clocks of the feedback channel and the loop's drive (complex),
+        and whether loop_disturb was on, sampled after each rising edge."""
+        dut, fb, d = self.dut, self.feedback_adc, int(loop[-1])
+        rx, drv, dist = np.zeros(n, complex), np.zeros(n, complex), np.zeros(n, bool)
+        for k in range(n):
+            await RisingEdge(dut.dsp_clk)
+            await ReadOnly()
+            rx[k] = complex(getattr(dut, f'rx{fb}_i').value.to_signed(), getattr(dut, f'rx{fb}_q').value.to_signed())
+            drv[k] = complex(getattr(dut, f'drive{d}_i').value.to_signed(),
+                             getattr(dut, f'drive{d}_q').value.to_signed())
+            dist[k] = self.loop_disturb != 0
+        return rx, drv, dist
+
+    async def measure_loop_settling(self, loop='loop0', gain=1, n_rec=6000, tol=1e-3):
+        """Closed-loop step and disturbance response of the loop on the
+        loopback (loop_delay clocks of delay), at gain times
+        test_close_loop's gains (doc/loop_latency.md). The step: the
+        integrators' reset released with the loop closed. The disturbance:
+        10 % of the amplitude added in quadrature to the looped-back drive.
+        Returns, in dsp clocks: latency (from the disturbance at the
+        feedback channel to the drive's first move of 1 %), step and
+        disturbance (until the feedback channel stays within tol of its final
+        value; None if it does not within n_rec - 500 clocks), and the peak
+        error after the disturbance, relative to the amplitude."""
+        amp_setp, phs_setp = self.llrf.calc_close_loop_setp(self.amp_exp, self.phs_exp)
+        regs = dict(amp_setpoint=amp_setp, phs_setpoint=phs_setp,
+                    Kp_amp=2000 * gain, Kp_phs=5000 * gain, Ki_amp=100 * gain, Ki_phs=500 * gain)
+        for name, val in regs.items():
+            setattr(self.llrf.init_regs, f'{loop}_{name}', val)
+        self.set_dac_drive_sel(loop)
+        await self.write_init_regs()
+        for name in ('amp_reset', 'phs_reset', 'amp_enable', 'phs_enable'):
+            await self.lb.write_reg(f'{loop}_{name}', 1)
+        await ClockCycles(self.dut.dsp_clk, 50)
+        rec = cocotb.start_soon(self.record_loop(loop, n_rec))
+        await ClockCycles(self.dut.dsp_clk, 20)
+        for name in ('amp_reset', 'phs_reset'):
+            await self.lb.write_reg(f'{loop}_{name}', 0)
+        step, drv, _ = await rec
+        rec = cocotb.start_soon(self.record_loop(loop, n_rec))
+        await ClockCycles(self.dut.dsp_clk, 100)
+        self.loop_disturb = 0.1 * self.amp_exp * np.exp(1j * np.deg2rad(self.phs_exp + 90))
+        dist, drv_d, on = await rec
+        self.loop_disturb = 0j
+
+        final = step[-500:].mean()
+        last = n_rec - 500
+
+        def settle(x, start):
+            bad = np.nonzero(np.abs(x[start:] - final) > tol * abs(final))[0]
+            n = 0 if len(bad) == 0 else int(bad[-1]) + 1
+            return n if start + n < last else None
+
+        moved = np.nonzero(np.abs(np.diff(drv)) > 0.01 * abs(final))[0]
+        t_on = int(np.argmax(on))  # the clock loop_disturb was set; the feedback channel has it from:
+        t_dist = t_on + int(np.argmax(np.abs(dist[t_on:] - dist[t_on - 1]) > 0.01 * self.amp_exp))
+        lat = np.nonzero(np.abs(drv_d[t_dist:] - drv_d[t_dist - 1]) > 0.01 * abs(drv_d[t_dist - 1]))[0]
+        res = dict(latency=int(lat[0]) if len(lat) else None,
+                   step=settle(step, int(moved[0]) if len(moved) else 0), disturbance=settle(dist, t_dist),
+                   peak=float(np.max(np.abs(dist[t_dist:] - final)) / self.amp_exp))
+        cocotb.log.warning(f"loop settling, loop_delay {self.loop_delay}, gain x{gain}, tol {tol}: {res}")
+        return res
 
     async def trip_fast_interlock(self):
         """Arm a 99% to 101% window around the reference ADC amplitude

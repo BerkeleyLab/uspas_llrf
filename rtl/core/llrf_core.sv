@@ -12,7 +12,7 @@ module llrf_core
     import llrf_shell_regmap_pkg::*;
 #(
     parameter integer CBUF_DW = 24,
-    parameter integer CBUF_AW = 16,
+    parameter integer CBUF_AW = MAP_CBUF_AW,  // circle buffer depth; at most the map's window (sim: less)
     parameter integer SIG_BUF_AW = MAP_SIG_BUF_AW,  // buffer depth; at most the map's windows (sim: less)
     localparam integer CIC_SHIFT_BASE = 7,
     localparam integer INLK_SHIFT_BASE = 11, // near 2*np.log2(CIC_BASE_PERIOD) + 2
@@ -61,6 +61,12 @@ module llrf_core
     output logic [N_DRIVE-1:0] pulse_dval,
     output logic [PULSE_AW-1:0] pulse_cycle [N_DRIVE] // dsp clocks into the pulse
 );
+
+// the buffer reads its low CBUF_AW address bits: a deeper buffer than the
+// map's window would be read only in part
+if (CBUF_AW > MAP_CBUF_AW) begin : bad_cbuf_aw
+    initial $error("llrf_core: CBUF_AW exceeds the map's circle_data window (MAP_CBUF_AW)");
+end
 
 // the typed ports under the names the body uses
 wire [LB_ADW-1:0] lb_addr = lb_req.addr;
