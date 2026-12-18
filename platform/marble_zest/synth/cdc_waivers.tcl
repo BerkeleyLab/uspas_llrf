@@ -31,10 +31,11 @@ cdc_waive {CDC-1} {.*/data_latch_reg(\[[0-9]+\])?/C} {.*/rtc\[[0-9]+\]/r1_reg/D}
 # bedrock serial_io/EVG_EVR/evr_ts_cdc.v (i_evr_ts_cdc_dsp in timing_core,
 # dut in LEMP's timing_core_local): the tick count crosses as a Gray
 # code; the seconds are stable between PPS events and taken on the PPS
-# toggle, which crosses on two flops (without ASYNC_REG).
+# toggle, which crosses on two flops (without ASYNC_REG). tinyEVR's seconds
+# are todReceiver's (bedrock serial_io/EVG_EVR/todReceiver.v, step 20).
 cdc_waive {CDC-4} {.*/(i_evr_ts_cdc_dsp|dut)/ts_tgray_reg(\[[0-9]+\])?/C} {.*/(i_evr_ts_cdc_dsp|dut)/usr_tgray_reg(\[[0-9]+\])?/D} \
     {evr_ts_cdc: the tick count crosses Gray-coded (bedrock serial_io/EVG_EVR/evr_ts_cdc.v)}
-cdc_waive {CDC-4} {.*/tsSeconds_reg(\[[0-9]+\])?/C} {.*/(i_evr_ts_cdc_dsp|dut)/usr_sec1_reg(\[[0-9]+\])?/D} \
+cdc_waive {CDC-4} {.*/todReceiver/seconds_reg(\[[0-9]+\])?/C} {.*/(i_evr_ts_cdc_dsp|dut)/usr_sec1_reg(\[[0-9]+\])?/D} \
     {evr_ts_cdc: the seconds are stable between PPS events and taken on the PPS toggle}
 cdc_waive {CDC-1} {.*/(i_evr_ts_cdc_dsp|dut)/pps_toggle_reg/C} {.*/(i_evr_ts_cdc_dsp|dut)/pps_cap0_reg/D} \
     {evr_ts_cdc: the PPS toggle crosses on two flops, pps_cap0 and pps_cap1}
@@ -74,5 +75,5 @@ cdc_waive {CDC-1} {status_modulator_in_hdmi_reg.*/C} {intlk_w_inst/debouncer_sta
     {LEMP: pb_debouncer's state register samples the raw input (PB_state_r <= PB); to fix in plan step 16}
 cdc_waive {CDC-1} {intlk_w_inst/debouncer_stat_mod/PB_state_r_reg/C} {intlk_w_inst/intlk/intlk_fault_lr_reg(\[[0-9]+\])?/D} \
     {LEMP: debounced status from lb_clk into interlock_mon on one ASYNC_REG flop; to fix in plan step 16}
-cdc_waive {CDC-1} {llrf_inst/timing_evr/tinyEVR/tinyEVRcommon/timestampValid_reg/C} {llrf_inst/timing_evr/evr_ts_valid_reg/D} \
+cdc_waive {CDC-1} {llrf_inst/timing_evr/tinyEVR/tinyEVRcommon/todReceiver/secondsValid_reg/C} {llrf_inst/timing_evr/evr_ts_valid_reg/D} \
     {LEMP timing_core_local: evr_ts_valid crosses on one plain flop; to fix (reg_tech_cdc) in plan step 16}

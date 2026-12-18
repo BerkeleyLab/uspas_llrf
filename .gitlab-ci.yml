@@ -39,7 +39,7 @@ default:
 # Matrix jobs (TARGET) substitute their own design into the paths, so a
 # design builds and tests only for its own files and the shared ones.
 .paths:
-  # every job: CI, build setup, Python packages, bedrock/modbus submodules
+  # every job: CI, build setup, Python packages, the bedrock submodule
   common: &common
     - .gitlab-ci.yml
     - .gitlab/ci/**/*
