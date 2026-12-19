@@ -22,11 +22,8 @@ class BuildPy(build_py):
             return
         s = runpy.run_path(str(HERE / 'uspas_llrf_core' / 'sources.py'))
         pkg = Path(self.build_lib) / 'uspas_llrf_core'
-        rtl = [f for f in s['CORE_SV'] + s['FRONTEND_SV'] + s['IP_SV'] + s['IF_SV'] + s['RTL_V'] + s['IF_V']
-               if not f.startswith('gen:')]
-        bedrock = s['BEDROCK_V'] + [s['BEDROCK_LICENSE'], s['CORDIC_GEN']]
-        for root, sub, files in ((HERE / 'rtl', 'rtl', rtl + [s['LINT_WAIVERS']]),
-                                 (HERE / 'submodules' / 'bedrock', 'bedrock', bedrock)):
+        for root, sub, files in ((HERE / 'rtl', 'rtl', s['SHIPPED_RTL']),
+                                 (HERE / 'submodules' / 'bedrock', 'bedrock', s['SHIPPED_BEDROCK'])):
             for f in files:
                 dst = pkg / sub / f
                 dst.parent.mkdir(parents=True, exist_ok=True)

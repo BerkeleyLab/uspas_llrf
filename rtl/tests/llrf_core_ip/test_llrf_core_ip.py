@@ -13,7 +13,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, ReadOnly, RisingEdge
 from cocotbext.axi import AxiLiteBus, AxiLiteMaster, AxiResp
 
-IP_DIR = Path(__file__).resolve().parent / 'ip_axis'
+IP_DIR = Path(__file__).resolve().parents[3] / 'build_ip' / 'ip_axis'  # rtl/ip_rules.mk
 REGS = json.loads((IP_DIR / 'gen' / 'llrf_shell.json').read_text())
 META = REGS.pop('__metadata__')
 TS_STEP = (1 << 26) + 1  # the timestamp's low word wraps every 64 dsp clocks

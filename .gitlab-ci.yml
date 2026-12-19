@@ -156,6 +156,19 @@ default:
     - changes: *platform
     - changes: *target_rtl
 
+# The core's paths alone (plan step 21c: what the core's repository will
+# hold), copied outside the checkout with its bedrock; PYTHONPATH puts that
+# copy's package ahead of the editable install. A core job that reaches
+# outside them (this repository's dir_list.mk, designs/, platform/) fails.
+.core_alone:
+  script:
+    - mkdir -p /tmp/core/submodules
+    - git archive HEAD rtl uspas_llrf_core examples setup.py pyproject.toml LICENSE.txt | tar -x -C /tmp/core
+    - cp -r submodules/bedrock /tmp/core/submodules/
+    - export PYTHONPATH=/tmp/core
+    - cd /tmp/core
+    - python3 -c "import uspas_llrf_core as c; assert c.__file__.startswith('/tmp/core/'), c.__file__"
+
 flake8_check:
   stage: test
   rules:
@@ -165,6 +178,9 @@ flake8_check:
    - flake8 uspas_llrf_core app rtl/tests platform/marble_zest/tests examples platform/marble_zest/bsp/bsp_regmap.py
      platform/marble_zest/soc/llrf/localbus_address_map.py setup.py
 
+# this repository's Python tests: the designs' maps against their baselines
+# and the core's map checks, the core's manifest against the designs' source
+# lists (app/uspas_llrf/tests)
 regmap_test:
   stage: test
   rules:
@@ -174,7 +190,22 @@ regmap_test:
     - changes: *localbus
     - changes: *designs
   script:
-    - pytest uspas_llrf_core/tests/test_regmap.py
+    - pytest app/uspas_llrf
+
+# the core's own tests, on the core's paths alone: its Python tests (maps,
+# generator, config, manifest) and the core lint (llrf_core with the
+# core-only map, from the manifest; the front-ends)
+core_test:
+  stage: test
+  rules:
+    - changes: *common
+    - changes: *test_py
+    - changes: *rtl
+    - changes: *localbus
+  script:
+    - !reference [.core_alone, script]
+    - pytest uspas_llrf_core
+    - make -C rtl/tests/llrf_core_lint
 
 sv_lint:
   stage: test
@@ -186,7 +217,6 @@ sv_lint:
     - changes: *designs
   script:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
-    - make -C rtl/tests/llrf_core_lint  # llrf_core alone, core-only register map; the front-ends
 
 # the core as a guest gets it (step 19d): the wheel installed in a new venv,
 # IPs generated outside the checkout with the shipped bedrock and with
@@ -261,10 +291,10 @@ rtl_test:
   rules:
     - changes: *common
     - changes: *test_py
-    - changes: *regmap_py  # llrf_core_ip: uspas-llrf-core gen and its sample design
+    - changes: *regmap_py  # llrf_core_ip, axil_lb_bridge: uspas-llrf-core gen and its sample design
     - changes: *rtl
-    - changes: *designs_shared  # axil_lb_bridge: llrf_core's source list (llrf_core.f)
   script:
+    - !reference [.core_alone, script]
     - make -C rtl/tests
 
 examples_test:
@@ -274,8 +304,9 @@ examples_test:
     - changes: *test_py
     - changes: *examples
     - changes: *rtl_src
-    - changes: *rtl_tb
+    - changes: [rtl/dir_list.mk]
   script:
+    - !reference [.core_alone, script]
     - make -C examples
 
 lemp_unit_test:

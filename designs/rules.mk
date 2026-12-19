@@ -74,8 +74,8 @@ $(MODULE).f: $(SV_SRC) $(LIB_SRC) $(CORE_STAMP)
 	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $(filter-out $(CORE_STAMP),$^)) > $@
 
 # llrf_core alone: its SV sources without the shell, the Zest chains or the
-# design's I/O types (rtl/tests/llrf_core_lint lints it with the core-only
-# map; the AXI4-Lite bridge test, rtl/tests/axil_lb_bridge, compiles its list)
+# design's I/O types. app/uspas_llrf/tests/test_design_sources.py checks the
+# core's manifest (uspas_llrf_core/sources.py) against it.
 CORE_SRC = $(filter-out $(SHELL_SRC) $(DESIGN_PKG) %/rx_chain.sv %/tx_chain.sv, $(SV_SRC))
 llrf_core.f: $(CORE_SRC) $(LIB_SRC) $(CORE_STAMP)
 	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $(filter-out $(CORE_STAMP),$^)) > $@
@@ -85,15 +85,13 @@ llrf_core.f: $(CORE_SRC) $(LIB_SRC) $(CORE_STAMP)
 # Verilog library needs; its warnings are waived in lint_waivers.vlt).
 # TIMESCALEMOD: the SV files have no `timescale, some library files do.
 # PINCONNECTEMPTY: an unused output is connected as .name(); PINMISSING
-# still catches a port left out of the list. LINT_TOP and LINT_SRC: the top
-# and its SV sources (rtl/tests/llrf_core_lint: llrf_core).
+# still catches a port left out of the list. (llrf_core alone, with the
+# core-only map: rtl/tests/llrf_core_lint.)
 LINT_VERILATOR ?= verilator  # not $(VERILATOR): bedrock sets it to -Wall -Wno-fatal
-LINT_TOP ?= $(MODULE)
-LINT_SRC ?= $(SV_SRC)
 .PHONY: lint
-lint: $(LINT_SRC) $(LIB_SRC)
-	$(LINT_VERILATOR) --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module $(LINT_TOP) $(VFLAGS_DEP) \
-		$(RTL_CORE_DIR)/lint_waivers.vlt $(LINT_SRC) $(addprefix -v ,$(abspath $(LIB_SRC)))
+lint: $(SV_SRC) $(LIB_SRC)
+	$(LINT_VERILATOR) --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module $(MODULE) $(VFLAGS_DEP) \
+		$(RTL_CORE_DIR)/lint_waivers.vlt $(SV_SRC) $(addprefix -v ,$(abspath $(LIB_SRC)))
 
 # boot-time register values: the design directory sets the FSET and the
 # register map, whatever DESIGN is in the environment
