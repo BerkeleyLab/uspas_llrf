@@ -4,7 +4,7 @@ from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, ClockCycles, Timer
 from cocotb.handle import Immediate
 from cocotb.handle import SimHandleBase
-from uspas_llrf import LLRFLoop, Plant, wrap_phase, dsp_config
+from uspas_llrf_core import LLRFLoop, Plant, wrap_phase, dsp_config
 import itertools
 import random
 import logging

@@ -17,7 +17,7 @@ import numpy as np
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge
 
-from uspas_llrf import DDS, dds_config_for_freq
+from uspas_llrf_core import DDS, dds_config_for_freq
 
 F_S = 114.67375e6  # nominal dsp_clk (uspas), only to name frequencies
 

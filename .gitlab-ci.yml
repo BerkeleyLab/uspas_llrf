@@ -159,9 +159,11 @@ default:
 # The core's paths alone (plan step 21c: what the core's repository will
 # hold), copied outside the checkout with its bedrock; PYTHONPATH puts that
 # copy's package ahead of the editable install. A core job that reaches
-# outside them (this repository's dir_list.mk, designs/, platform/) fails.
+# outside them (this repository's dir_list.mk, designs/, platform/) fails,
+# and so does one that imports the app (uspas_llrf), uninstalled here.
 .core_alone:
   script:
+    - pip uninstall -y uspas_llrf
     - mkdir -p /tmp/core/submodules
     - git archive HEAD rtl uspas_llrf_core examples setup.py pyproject.toml LICENSE.txt | tar -x -C /tmp/core
     - cp -r submodules/bedrock /tmp/core/submodules/

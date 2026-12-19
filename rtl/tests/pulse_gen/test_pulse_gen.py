@@ -4,7 +4,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
-from uspas_llrf import PulseGen
+from uspas_llrf_core import PulseGen
 
 
 class TB:

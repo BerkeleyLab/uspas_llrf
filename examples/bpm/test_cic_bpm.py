@@ -3,7 +3,7 @@ import random
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge
 from cocotb.handle import Immediate
-from uspas_llrf import BPM, clip_int
+from uspas_llrf_core import BPM, clip_int
 import logging
 import numpy as np
 import itertools
