@@ -45,7 +45,7 @@ Homepage = "https://gitlab.lbl.gov/uspas-llrf/uspas_llrf"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["uspas_llrf_core*"]
-exclude = ["uspas_llrf_core.tests*"]  # repo tests: they read designs/
+exclude = ["uspas_llrf_core.tests*"]  # source-tree tests: they read rtl/ and submodules/bedrock
 
 # the RTL and bedrock's files go into the wheel by setup.py's build hook
 [tool.setuptools.package-data]

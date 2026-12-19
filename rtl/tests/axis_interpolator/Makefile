@@ -1,5 +1,4 @@
-include ../../../dir_list.mk
-include $(TOP)settings.mk
+include ../../dir_list.mk
 
 # axis_interpolator against uspas_llrf_core.model.axis.AxisInterpolator
 DUT      = axis_interpolator

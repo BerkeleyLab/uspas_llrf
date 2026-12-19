@@ -1,5 +1,4 @@
-include ../../../dir_list.mk
-include $(TOP)settings.mk
+include ../../dir_list.mk
 
 DUT      = pulse_gen
 COCOTB_TOPLEVEL       = $(DUT)

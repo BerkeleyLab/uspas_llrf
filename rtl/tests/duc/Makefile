@@ -1,5 +1,4 @@
-include ../../../dir_list.mk
-include $(TOP)settings.mk
+include ../../dir_list.mk
 
 DUT      = dac_duc
 COCOTB_TOPLEVEL       = $(DUT)

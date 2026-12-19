@@ -1,5 +1,4 @@
-include ../../../dir_list.mk
-include $(TOP)settings.mk
+include ../../dir_list.mk
 
 # dds.v as loop_ctrl instantiates it for the sinusoidal modulation (D32):
 # 32-bit binary phase step plus the 12-bit non-binary part

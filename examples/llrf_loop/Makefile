@@ -1,5 +1,4 @@
-include ../../dir_list.mk
-include $(TOP)settings.mk
+include ../../rtl/dir_list.mk
 
 DUT      = llrf_loop
 COCOTB_TOPLEVEL       = $(DUT)

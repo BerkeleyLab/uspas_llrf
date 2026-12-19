@@ -19,8 +19,9 @@ from cocotbext.axi import AxiLiteBus, AxiLiteMaster, AxiResp
 from uspas_llrf_core import designs
 from uspas_llrf_core.regmap import DSP_STATUS_BASE, load_map
 
-CORE_DIR = Path(__file__).resolve().parent.parent / 'llrf_core_lint'
-REGS = json.loads((CORE_DIR / 'llrf_shell.json').read_text())
+CORE_DIR = Path(__file__).resolve().parents[3] / 'build_ip' / 'ip_core_only'  # rtl/ip_rules.mk
+REGS = {k: v for k, v in json.loads((CORE_DIR / 'gen' / 'llrf_shell.json').read_text()).items()
+        if k != '__metadata__'}  # gen's record of how it made the map
 MAP = {r.name: r for r in load_map(str(Path(designs.__file__).parent / 'core_only.py')).regs}
 READ_DELAY, WRITE_GAP, PREFILL_WAIT = 3, 8, 32  # the bridge's defaults
 TS_STEP = (1 << 26) + 1  # the timestamp's low word wraps every 64 dsp clocks

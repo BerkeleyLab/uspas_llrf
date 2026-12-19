@@ -1,5 +1,4 @@
-include ../../../dir_list.mk
-include $(TOP)settings.mk
+include ../../dir_list.mk
 
 # pi_scalar (dsp_core's PI controller) against uspas_llrf_core.model.dsp.PIController
 DUT      = pi_scalar

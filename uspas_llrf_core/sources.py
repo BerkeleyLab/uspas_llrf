@@ -6,9 +6,9 @@ base map and the core-only map elaborate the same ones), and the IF front
 ends of the Zest shells with the DSP they use (IF_SV, IF_V: shipped, not
 copied into an IP). The Marble shells compile these from the installed core
 (designs/rules.mk's list, with RTL_DIR from `uspas-llrf-core config`), and
-the EVR receiver and 9 more bedrock files from their own bedrock;
-test_sources.py checks that the lists cover what the shells take from the
-core. Paths are relative to the repository's rtl/ (RTL), to bedrock's root
+the EVR receiver and 9 more bedrock files from their own bedrock; that
+repository's tests check that the lists cover what its shells take from the
+core (app/uspas_llrf/tests/test_design_sources.py). Paths are relative to the repository's rtl/ (RTL), to bedrock's root
 (BEDROCK), or name a file the register-map generator writes (GEN).
 """
 
@@ -70,3 +70,8 @@ BEDROCK_LICENSE = 'LICENSE.md'
 CORDIC = 'cordicg_b22.v'
 CORDIC_STAGES = 22
 CORDIC_GEN = 'cordic/cordicgx.py'
+
+# what the wheel ships (setup.py): of rtl/, and of bedrock
+SHIPPED_RTL = [f for f in CORE_SV + FRONTEND_SV + IP_SV + IF_SV + RTL_V + IF_V
+               if not f.startswith('gen:')] + [LINT_WAIVERS]
+SHIPPED_BEDROCK = BEDROCK_V + [BEDROCK_LICENSE, CORDIC_GEN]

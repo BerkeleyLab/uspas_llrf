@@ -136,7 +136,8 @@ make -C examples/llrf_loop
 # rtl/core/lint_waivers.vlt; the cocotb TBs build with -Wno-width for its sake.
 make -C designs/uspas lint
 # llrf_core alone with a core-only register map (uspas_llrf_core/designs/core_only.py),
-# and the front-ends (AXI4-Lite bridge, AXI-Stream adapters) alone
+# from the manifest (the IP `uspas-llrf-core gen --design core_only` writes), and the
+# front-ends (AXI4-Lite bridge, AXI-Stream adapters) alone
 make -C rtl/tests/llrf_core_lint
 # The AXI4-Lite bridge on llrf_core's register file (that map), with cocotbext-axi
 make -C rtl/tests/axil_lb_bridge
@@ -279,13 +280,14 @@ uspas_llrf/
 │   ├── tb/                    # The core's testbench (TB_llrf_core, AXI4-Lite master), its tests on llrf_core_ip and `uspas-llrf-core test` (runner.py); shipped
 │   ├── c_header.py            # C header of a register map's addresses (also the SoC build's localbus_address_map.py)
 │   ├── designs/               # Sample register-map configurations for gen (core_only.py: the core-only map)
-│   ├── tests/                 # Repository tests: register map, generator, manifest, config (test_regmap, test_gen, test_sources, test_config)
+│   ├── checks.py              # Register-map checks (allocation, readback windows, cfg structs against the RTL packages), for the core's tests and the designs'
+│   ├── tests/                 # The core's tests, on its own paths: register maps (base, core-only), generator, manifest, config (test_regmap, test_gen, test_sources, test_config)
 │   └── settings.json          # Pre-defined facility LLRF DSP configuration parameters
 ├── app/                       # Python distribution uspas_llrf (not published), on uspas_llrf_core
 │   └── uspas_llrf/            # The app package; re-exports the core's names (from uspas_llrf import LLRFShell)
 │       ├── app/               # LLRFApp (app.py), the Dash GUI (dash.py), BSP readout (bsp.py)
 │       ├── tools/             # Hardware utilities: system_test.py, marble_console.py, ci_bitfiles.py (CI bitstreams), RF synth and EVG control
-│       ├── tests/             # The Marble shell's testbench (test_llrf_shell.py: TB_llrf_shell, on the core's TB_llrf_core)
+│       ├── tests/             # The Marble shell's testbench (test_llrf_shell.py: TB_llrf_shell, on the core's TB_llrf_core); the designs' maps against _baseline/ (test_design_maps.py) and the core's manifest against their source lists (test_design_sources.py)
 │       └── utils.py           # Analysis and plotting helpers for the notebooks (calc_ps, plot_*, fit_sine)
 ├── designs/                   # Facility designs: shell selection (SHELL_SRC), register map extensions, testbenches
 │   ├── rules.mk               # Make rules shared by the designs (register file generation, source list, shell lint)
@@ -299,6 +301,7 @@ uspas_llrf/
 │   ├── dsp/                   # Verilog DSP primitives: dds, ddc/noniq_ddc, dac_duc, interpolator, pi_scalar, dsp_core (baseband PI feedback), pulse_gen, cic_timing, sig_buf, slow_bridge_shell; the AXI-Stream adapters for several samples per beat (RFSoC): axis_averager, axis_interpolator
 │   ├── core/                  # llrf_core, its packages and blocks: loops/loop_ctrl, diag/cic_waves, monitor_inlk, arc_inlk
 │   ├── frontend/              # Baseband in and out of the core: rx_chain, tx_chain (Zest IF)
+│   ├── dir_list.mk            # The core's paths (its bedrock, rtl/, uspas_llrf_core/), for its unit tests and the examples
 │   └── tests/                 # Cocotb unit tests, one directory per unit, and their cocotb rules (cocotb_inc.mk, core_cfg.mk)
 ├── examples/                  # Teaching examples (USPAS): llrf_loop/ (one IF channel through the loop), bpm/
 ├── platform/marble_zest/      # The Marble+Zest platform (plan 14g): marble_zest_top.sv, marble_zest_mid.vh, top_rules.mk; the base shell llrf_shell.sv and its design_pkg.sv

@@ -1,5 +1,4 @@
-include ../../dir_list.mk
-include $(TOP)settings.mk
+include ../../rtl/dir_list.mk
 
 DUT      = cic_bpm
 COCOTB_TOPLEVEL       = test_$(DUT)
