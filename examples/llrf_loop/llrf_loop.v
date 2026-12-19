@@ -1,6 +1,6 @@
 // One IF channel through the LLRF loop (USPAS teaching example): ddc down to
 // baseband, the PI feedback of dsp_core, and the upconversion back to IF.
-// Model: uspas_llrf.LLRFLoop; test: test_llrf_loop.py.
+// Model: uspas_llrf_core.LLRFLoop; test: test_llrf_loop.py.
 module llrf_loop #(
     parameter integer KW = 18,
     parameter integer EW = 15,

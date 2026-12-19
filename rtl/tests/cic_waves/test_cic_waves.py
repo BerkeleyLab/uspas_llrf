@@ -2,7 +2,7 @@ import numpy as np
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, FallingEdge, ClockCycles, First
-from uspas_llrf import dsp_config, wrap_phase, CICWaveRecorder, LocalBusMaster
+from uspas_llrf_core import dsp_config, wrap_phase, CICWaveRecorder, LocalBusMaster
 from uspas_llrf_core.model.slow_bridge import (
     decode_slow_data, slow_data_n_words, SLOW_DATA_OFFSET)
 

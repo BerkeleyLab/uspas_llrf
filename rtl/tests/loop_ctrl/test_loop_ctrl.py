@@ -4,7 +4,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, ReadOnly, RisingEdge
 
-from uspas_llrf import DDS, PulseModulator
+from uspas_llrf_core import DDS, PulseModulator
 from uspas_llrf_core.regmap import FF_AW
 
 DWBB = 18
