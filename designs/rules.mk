@@ -74,7 +74,7 @@ $(MODULE).f: $(SV_SRC) $(LIB_SRC) $(CORE_STAMP)
 	printf '%s\n' +incdir+$(abspath $(GEN_DIR)) $(abspath $(filter-out $(CORE_STAMP),$^)) > $@
 
 # llrf_core alone: its SV sources without the shell, the Zest chains or the
-# design's I/O types. app/uspas_llrf/tests/test_design_sources.py checks the
+# design's I/O types. uspas_llrf/tests/test_design_sources.py checks the
 # core's manifest (uspas_llrf_core/sources.py) against it.
 CORE_SRC = $(filter-out $(SHELL_SRC) $(DESIGN_PKG) %/rx_chain.sv %/tx_chain.sv, $(SV_SRC))
 llrf_core.f: $(CORE_SRC) $(LIB_SRC) $(CORE_STAMP)

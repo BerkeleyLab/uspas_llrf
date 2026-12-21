@@ -8,26 +8,20 @@
 
 ![architecture](./fig/architect.drawio.svg)
 
-### DSP Architecture
+### Layers
 
-The core tasks of any LLRF controls are:
-  * RX: Measure RF signal:
-    - Frequency conversion to base-band;
-    - Diagnostics and record waveforms;
-  * Control:
-    - Feedback control
-    - Feed-forward control
-    - System identification
-    - Diagnostics and record waveforms;
-  * TX: Drive RF signal:
-    - Frequency conversion from base-band;
-    - Diagnostics and record waveforms;
-  * Trigger and interlocks
+The system is built in three layers, in two repositories:
 
-These tasks are abstracted in the following diagram, which highlights the core elements of each building blocks.
-The same concept and architecture applies to other platforms such as the [RFSoC based LLRF System design at ALS](https://arxiv.org/abs/2510.13192).
+| Layer | Where | What |
+|---|---|---|
+| The core | [uspas-llrf-core](https://github.com/BerkeleyLab/uspas_llrf_core) (`pip install uspas-llrf-core`) | Portable: the LLRF DSP (DDS, DDC, DUC, the PI loops with their pulse modulation and feed-forward tables, the waveform recorders, the interlocks), the register map (`regmap.py`, the one source of register facts), the numerical models and the IP generator. Documented in the [core's doc](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/doc/README.md). |
+| The shell | [platform/marble_zest/llrf_shell.sv](../platform/marble_zest/llrf_shell.sv), [designs/](../designs/README.md) | The Marble+Zest shell around the core: the IF front end (`rx_chain`, `tx_chain`), the timing and triggers, the DAC drive mux, the design's permits and register extensions. Each design (`uspas`, `alsu`, `lemp`, `awa`, `pip-ii`) selects the base shell or its own and extends the register map in its `design.py`. |
+| The platform | [platform/marble_zest/](../platform/marble_zest) | The board: the top level, the board support package, the PicoRV32 SoC and its firmware, synthesis, lint, CDC and topsim. |
 
-![dsp architecture](./fig/dsp_arch.drawio.svg)
+The software (the Python app, the EPICS IOC) reads the same register map the RTL is generated from. The core and the shell blocks are also used on other platforms, such as the [RFSoC based LLRF system at ALS](https://arxiv.org/abs/2510.13192) and the guests that install the core. The designs find the installed core through `uspas-llrf-core config` ([dir_list.mk](../dir_list.mk)).
+
+The tasks of any LLRF system (measure the RF signal, control with feedback and feed-forward, drive the RF signal, trigger and interlock) and the DSP architecture are described in the [core's doc](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/doc/README.md#dsp-architecture).
+
 
 ## Development tools
 
@@ -46,17 +40,18 @@ and Jupyter notebooks for demonstration and documentation.
   ```bash
   conda create -n uspas_llrf python=3.13
   conda activate uspas_llrf
-  pip install -e . -e app  # the core (repository root) and the app
+  pip install -e .  # the app and the core (uspas-llrf-core, from PyPI)
   ```
 
 * All tools are native to Debian [Trixie](https://www.debian.org/releases/trixie/), where we used it in the `gitlab` Continuous Integration, as defined [.gitlab-ci.yml](../.gitlab-ci.yml), including steps of:
   * Coding style sanity checking using `flake8`;
   * Verilator lint of each design's shell and of the board top level;
-  * `cocotb` LLRF DSP behavioral verification: the unit tests in [rtl/tests](../rtl/tests), the teaching examples in [examples](../examples) and each design's shell testbench;
+  * `cocotb` LLRF DSP behavioral verification: the core's unit tests in [rtl/tests](https://github.com/BerkeleyLab/uspas_llrf_core/tree/main/rtl/tests), the teaching examples in [examples](https://github.com/BerkeleyLab/uspas_llrf_core/tree/main/examples) and each design's shell testbench;
   * A Verilator simulation of the whole top level (`topsim`) that boots the firmware and checks it over LEEP;
   * Clock domain crossing validation: Yosys on the shell, the LEMP interlock and the whole top level, and Vivado's `report_cdc` against a baseline per design;
   * Bit-stream synthesize for all supported variants of applications;
   * Hardware in-the-loop testing;
+
 
 ## Firmware and Gateware
 
@@ -64,7 +59,7 @@ and Jupyter notebooks for demonstration and documentation.
 
 The following of pre-defined LLRF applications are supported, and their frequency settings are described in [README.md](../README.md).
 
-* `USPAS`: For USPAS LLRF class taught in 2023.
+* `USPAS`: For the USPAS LLRF course.
 * `ALSU`: For LBNL ALS-U AR LLRF system.
 * `LEMP`: SLAC Linac Electronics Modernization Project
 * `AWA`: Argonne AWA facility
@@ -73,7 +68,7 @@ The following of pre-defined LLRF applications are supported, and their frequenc
 Detailed description of settings:
 
 * LLRF DSP:
-  All configurations are contained in [uspas_llrf_core/settings.json](../uspas_llrf_core/settings.json).
+  All configurations are contained in [uspas_llrf_core/settings.json](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/uspas_llrf_core/settings.json) (in the core); [dsp_info.ipynb](dsp_info.ipynb) shows the calibration factors and initialization registers each application gets from it.
 * Board Support:
   For each application, customized hardware settings and LLRF configurations can be found in `designs/<design>/marble/soc/` (for example [designs/uspas/marble/soc](../designs/uspas/marble/soc)), where each application's configuration files for FPGA carrier and digitizer (`init_marble.c`, `init_zest.c`) are located.
 
@@ -127,284 +122,14 @@ $$
     f_\text{dac\_clk} = 2 f_\text{adc\_clk} = 2 f_\text{dsp\_clk}
 $$
 
-## Digital Signal Processing (DSP)
 
-### Numerical Models for simulation
+## LLRF Shell
 
-  A collection of LLRF DSP numerical models can be found in [uspas_llrf_core/model](../uspas_llrf_core/model), shared among all simulations: the building blocks (DDS, DDC, DUC, CORDIC, PI controller, CIC filters, the waveform recorder) in [dsp.py](../uspas_llrf_core/model/dsp.py), one IF channel through the loop (`LLRFLoop`) in [llrf_dsp.py](../uspas_llrf_core/model/llrf_dsp.py), the shell (`LLRFShell`) in [llrf_shell.py](../uspas_llrf_core/model/llrf_shell.py), the pulse generator and modulation tables in [pulse_modulator.py](../uspas_llrf_core/model/pulse_modulator.py).
-
-  The complete feedback controller is modeled, and it can be used for `cocotb` simulation with cavity emulators, whose parameters are defined in [uspas_llrf_core/settings.json](../uspas_llrf_core/settings.json) (`cav_config`).
-  The detailed cavity model co-simulation with discrete signal process is explained in [doc/lti.ipynb](lti.ipynb).
-  The loops' delay (45 dsp clocks in the core), how their settling scales with the total loop delay, and what a faster `dsp_clk` buys: [loop_latency.md](loop_latency.md).
-
-### IQ representation conventions
-
-There are two conventions for IQ decomposition of a RF signal $y$ at carrier frequency $\omega$:
-
-1. Positive carrier frequency:
-
-   As described in [Wikipedia](https://en.wikipedia.org/wiki/In-phase_and_quadrature_components#Narrowband_signal_model),
-
-   $$
-   \begin{align*}
-       y(t) &= (I + jQ) \cdot e^{j\omega t} \\
-       \Re(y(t)) &= I\cos(\omega t) - Q\sin(\omega t)
-   \end{align*}
-   $$
-
-   This convention is used in this repository.
-
-2. Negative carrier frequency:
-
-   $$
-   \begin{align*}
-       y(t) &= (I + jQ) \cdot e^{j-\omega t} \\
-       \Re(y(t)) &= I\cos(\omega t) + Q\sin(\omega t)
-   \end{align*}
-   $$
-
-   This convention is used in `bedrock/dsp` RTL modules.
-
-### Digital Direct Synthesis (DDS)
-
-Also known as NCO, it is used to generate a pair of sinusoidal signals at a single frequency, with a known starting phase.
-The DSP implementation is shown in the following figure. It is consisted of a phase accumulator and a CORDIC for conversion from Polar to Rectangular coordinate.
+The shell connects the core to the board. The base shell ([platform/marble_zest/llrf_shell.sv](../platform/marble_zest/llrf_shell.sv)) is used by every design but LEMP, which has its own ([designs/lemp/llrf_shell.sv](../designs/lemp/llrf_shell.sv)) on the same blocks; [designs/README.md](../designs/README.md) lists the variants and what each design adds.
 
 * RTL implementation
 
-  See [rtl/dsp/dds.v](../rtl/dsp/dds.v).
-
-  ![DDS](./fig/dds.drawio.svg)
-
-* Simulation
-
-  See [rtl/tests/dds](../rtl/tests/dds).
-
-### Digital Down-Conversion (DDC)
-
-For high precision digitization, [Non-IQ direct digital down-conversion](https://accelconf.web.cern.ch/l06/papers/thp004.pdf) is used to avoid aliasing.
-
-With the normalized ADC IF frequency $\omega_d = 2\pi\frac{f_\text{IF\_ADC}}{f_\text{S}}$, the DDC NCO provides LO data streams of $\cos(n\omega_d)$ and $\sin(n\omega_d)$. Two measured successive samples are:
-
-$$
-\begin{pmatrix}
-    x_{n-1} \\
-    x
-\end{pmatrix}
-= \begin{pmatrix}
-    \cos((n-1)\omega_d) & -\sin((n-1)\omega_d) \\
-    \cos(n\omega_d)     & -\sin(n\omega_d)
-\end{pmatrix}
-\begin{pmatrix}
-    I \\
-    Q
-\end{pmatrix}
-$$
-
-Solve $I$ and $Q$ using inverse matrix:
-
-$$
-\sin(\omega_d)
-\begin{pmatrix}
-    I \\
-    Q
-\end{pmatrix}
-=\begin{pmatrix}
-    \sin(n\omega_d)    & -\sin((n-1)\omega_d) \\
-    \cos(n\omega_d)    & -\cos((n-1)\omega_d)
-\end{pmatrix}
-\begin{pmatrix}
-    x_{n-1} \\
-    x
-\end{pmatrix}
-$$
-
-* RTL implementation
-
-  RTL implementation is in [`noniq_ddc.v`](../rtl/dsp/noniq_ddc.v), where a serialized stream of IQ data is generated, with a gain of $\sin(\omega_d)$.
-
-  An interpolation module `fiq_interp.v` is used to convert to parallel I and Q sample streams. A DC-blocking module `fwashout.v` is inserted before the `noniq_ddc.v`. The full DDC is packaged in [`ddc.v`](../rtl/dsp/ddc.v).
-
-  ![DDC](./fig/ddc.drawio.svg)
-
-* Simulation
-
-  See [rtl/tests/ddc](../rtl/tests/ddc).
-
-### Digital Up-Conversion (DUC)
-
-A generic digital up-conversion scheme is implemented, in the `dac_clk` domain.
-
-With the normalized DAC IF frequency $\omega = 2\pi\frac{f_\text{IF\_DAC}}{f_\text{S}}$ and phase offset $\theta$, given a complex base band signal $e^{j\alpha}= I + jQ$, the up-converted signal $y$ is:
-
-$$
-\begin{align*}
-    y &= e^{j\alpha} \cdot e^{j(\omega n + \theta)} \\
-    &= (I + jQ) \cdot e^{j(\omega n + \theta)} \\
-    &= I\cos(\omega n + \theta) - Q\sin(\omega n + \theta) + j\left( Q\cos(\omega n + \theta) + I\sin(\omega n + \theta) \right) \\
-    \Re(y) &= I\cos(\omega n + \theta) - Q\sin(\omega n + \theta) \\
-    \Im(y) &= Q\cos(\omega n + \theta) + I\sin(\omega n + \theta)
-\end{align*}
-$$
-
-Equation in matrix form:
-
-$$
-\begin{pmatrix}
-    I_y \\
-    Q_y
-\end{pmatrix}
-=\begin{pmatrix}
-    I & -Q \\
-    Q & I
-\end{pmatrix}
-\begin{pmatrix}
-    \cos(\omega n + \theta) \\
-    \sin(\omega n + \theta)
-\end{pmatrix}
-$$
-
-To avoid aliasing, condition $\omega \in (-\pi, \pi)$ is due to the [Nyquist–Shannon sampling theorem](https://en.wikipedia.org/wiki/Nyquist%E2%80%93Shannon_sampling_theorem).
-
-When operating in the [under-sampling](https://en.wikipedia.org/wiki/Undersampling) scheme, the signal location at the first Nyquist zone must be calculated to derive the effective NCO frequency value.
-The following figure illustrates two cases of modulation at carrier frequency $f_c$ with sampling frequency $f_s$:
-
-![frequency conversion](./fig/freq_conversion.drawio.svg)
-
-* First Nyquist zone: $0 < f_c < \frac{f_s}{2}$, see case (b).
-* Second Nyquist zone: $\frac{f_s}{2} < f_c < f_s$, see case (c). The NCO frequency is set to be $-(f_s - f_c)$ or $-f_c$. This flip of sign is known as the spectral inversion due to [frequency folding](https://en.wikipedia.org/wiki/Nyquist_frequency#Folding_frequency) around the Nyquist frequency.
-
-* RTL implementation
-
-  In practice, this spectral inversion is implemented by simply flipping the sign of the $\sin(\omega n + \theta)$ for the LO to rotate in a counter clock wise direction.
-
-  Many applications like LEMP and PIP-II LLRF use single-side-band modulation for analog up conversion from IF to RF. When this modulation
-  is configured as the lower-side band modulation, it will result in a phase sign flip between IF and RF. This can be compensated by an additional register `tx_afe_spectral_flip`.
-  To gurantee the correct phase sign including both digital and analog upconversion, the combined spectral flipping is applied by an XOR between the reigister `duc_spectral_flip` (digital) and `tx_afe_spectral_flip` (analog).
-
-  ![digital up conversion](./fig/digital_up_conversion.drawio.svg)
-
-* Simulation
-
-  See [rtl/tests/duc](../rtl/tests/duc).
-
-This approach is consistent with the NCO Modulator in many RF-DACs such as the [AD9174 (Figure 79)](https://www.analog.com/media/en/technical-documentation/data-sheets/AD9174.pdf), and the [AMD RFSoC](https://docs.amd.com/r/en-US/pg269-rf-data-converter/RF-DAC-Numerical-Controlled-Oscillator-and-Mixer) with its [NCO Setting](https://docs.amd.com/r/en-US/pg269-rf-data-converter/NCO-Frequency-Conversion), where a standalone NCO with configurable frequency and phase is instantiated, allowing 1st or 2nd Nyquist zone modulation. For 2nd Nyquist zone operation, most DACs has a Mix-Mode available to increase the amplitude response.
-
-### Feedback controller
-
-As a classical PI controller, it is designed to operate in base band with a single, complex input and output signal.
-There are two parallel PI controllers for amplitude and phase control, respectively. The phase wrapping is taken care of in the difference calculation.
-A pair of CORDIC are used to convert the complex signal to between rectangular and polar representation, where phase offsets can be added optionally.
-
-* RTL implementation
-
-  See [rtl/dsp/dsp_core.v](../rtl/dsp/dsp_core.v), as shown in the following diagram:
-
-  ![feedback controller](./fig/dsp_core.drawio.svg)
-
-* Simulation
-
-  See [examples/llrf_loop](../examples/llrf_loop), and the bit-accurate test of the PI controller against its model (`PIController`) in [rtl/tests/pi_scalar](../rtl/tests/pi_scalar).
-
-  [`cocotb`](https://docs.cocotb.org/en/stable/index.html) tests will go through all test cases for various frequency settings, each has a test of RX, open loop and close loop responses. The results are integrated as part of the gitlab Continuous Integration, where the configuration can be found at [.gitlab-ci.yml](../.gitlab-ci.yml).
-
-### Loop transfer function (Bode plot)
-
-Each loop's stability margins (amplitude and phase loops) come from its transfer function, measured by modulating the loop's setpoint and recording the response. `loop_ctrl` has two modulation sources, both added to the setpoints (amplitude saturated, then the open-loop clamp; phase wrapped):
-
-| Source | Registers (loop N) | Use |
-|---|---|---|
-| Sinusoid: a `dds` with a 32 + 12-bit phase step, free-running, not gated by the pulse | `loopN_amp_sin_enable`, `loopN_phs_sin_enable`, `loopN_sin_amplitude`, `loopN_sin_modulo`, `loopN_sin_phase_step_h`, `loopN_sin_phase_step_l` | one frequency per capture (a point of the Bode plot) |
-| Modulation tables (AWG): 2^14 entries, each held 2^`loopN_pulse_res_shift` dsp clocks, played from the loop trigger while the pulse is on | `loopN_amp_mod`, `loopN_phs_mod`, `loopN_mod_len`, `loopN_amp_mod_enable`, `loopN_phs_mod_enable`, `loopN_pulse_*` | a chirp: the whole response from one capture |
-
-In both cases the drive (`drvN` waveform channel) and the field (the loop's ADC channel) are recorded in the same circle buffer. At the excitation frequencies:
-
-* the plant is P = field / drive (the excitation's phase cancels, and so does the CIC recorder's response, which is the same for both channels);
-* the loop gain is L = C·P, with C the PI controller (`loopN_Kp_*`, `loopN_Ki_*`), giving the gain and phase margins;
-* the closed-loop response to the setpoint is T = L / (1 + L), and the sensitivity is S = 1 / (1 + L).
-
-**Sinusoid.** The dds runs free (reset only by `dsp_reset`) so that the loop settles into its steady-state response; restarting it on every trigger would jump its phase and excite the loop's transient. `DDS.calc_dds_config(dwh=32, dwl=12)` gives the registers for an exact `num/den` of the dsp clock, and `dds_config_for_freq(freq, f_s)` gives them for any frequency (binary 44-bit step, resolution f_s / 2^44). T is computed from L. As a check, the slow data of each buffer holds each loop's dds phase (`SlowData.sin_phase`, 19 bits, 2^19 = 360°) at the buffer sync that ends that buffer, the instant of its EVR timestamp; with the exact frequency this gives the excitation at every sample, so T = field / setpoint can be measured directly. These words follow the cycle counter in `dsp_slow_data`, so the earlier words did not move.
-
-**Chirp in the modulation tables.** The table starts on the loop trigger, the same trigger that frames the circle buffer, so the excitation is known sample by sample and T = field / setpoint can be measured directly. In a CW design the tables are free for this: set `drvN_pulse_mode` 0 (the drive is not gated; the modulation does not depend on it), `loopN_pulse_high_len` at least `loopN_mod_len` × 2^`res`, and the amplitude or phase table enable.
-
-Timing, with f_dsp the dsp clock, `n_ch` the channels kept (`chan_keep`) and `res` = `loopN_pulse_res_shift`:
-
-| Quantity | Formula | USPAS, `wave_samp_per` 127 |
-|---|---|---|
-| Recorder sample period | `cic_base_period` × `wave_samp_per` / f_dsp | 23 × 127 × 8.7 ns = 25.4 µs (39.4 kHz, Nyquist 19.7 kHz) |
-| Samples per channel | 2^15 / `n_ch` | 8192 (4 channels) |
-| Buffer duration | samples × sample period | 208 ms (4 channels; 2: 416 ms; 10: 83 ms) |
-| Table duration | 2^14 × 2^`res` / f_dsp | `res` 11: 292 ms; `res` 12: 584 ms (up to 4.7 s) |
-| Table entry rate | f_dsp / 2^`res` | `res` 11: 56 kHz; `res` 12: 28 kHz |
-
-Pick the smallest `res` whose table covers the buffer: 11 for the 4-channel, 208 ms capture. The table then updates faster than the recorder samples (56 kHz against 39.4 kHz). For 2 channels (416 ms) `res` 12 is needed, and the table, at 28 kHz, has clean content only up to about 14 kHz. Each table entry is held for 2^`res` clocks (a staircase: a sinc roll-off and half an entry of delay); it cancels in P = field / drive.
-
-**Periodic chirp.** In the always trigger mode the loop trigger is the buffer sync, so the table restarts with every buffer. If the chirp lasts exactly one buffer, the excitation is periodic: after the first buffer the loop is in periodic steady state, with no start-up transient in the data and no spectral leakage. That needs
-
-`loopN_mod_len` × 2^`res` = samples per channel × `cic_base_period` × `wave_samp_per`,
-
-with a whole number of samples per buffer, i.e. `n_ch` 1, 2, 4 or 8. USPAS, 4 channels: 8192 × 23 × 127 = 23,928,832 clocks = 11684 × 2^11, so `loopN_mod_len` = 11684 at `res` 11 (ALSU, `cic_base_period` 22: 11176). The pulse must end by the next buffer sync, since `pulse_gen` ignores a trigger while it is counting (`loopN_pulse_high_len` = `loopN_mod_len` × 2^`res`; to verify in simulation at the boundary).
-
-A chirp generated in RTL (a second phase accumulator ramping the dds's phase step) would give a continuous-phase sweep at the full dsp rate and leave the tables free for pulse shaping. It is only needed for a pulsed design measuring with its tables in use, or for excitation above the table's Nyquist frequency; at `wave_samp_per` 127 the recorder's 19.7 kHz is the limit.
-
-**Dual-loop tests.** `dac_drive_sel` routes the drives to the two DACs. USPAS boots with `I0Q0`: both DACs carry loop 0 (I and Q), and loop 1's drive reaches no DAC. To run both loops, set `I0I1` (DAC A = loop 0, DAC B = loop 1).
-
-### Waveform recorder
-
-Three functions are integrated in the [rtl/core/cic_waves.sv](../rtl/core/cic_waves.sv):
-
-* Dynamic waveform with a run-time configurable CIC filter and channel selector. The decimation factor is the production of `cic_base_period` and `wave_samp_per` registers. The CIC filter response and calibration factors are calculated at the `CICWaveRecorder` class in `dsp.py`.
-* A circular buffer that captures the CIC waveform, associated with diagnostic data including minimum and maximum value of each channel, 64 bit timestamp and fault status. Trigger logic, pre and post trigger buffer, fault freezing features are included.
-* Sharing the same integrator, a fixed decimation filtered datastream of all channels are generated for the use of fast interlock purpose.
-
-![cic_waves](./fig/cic_wave.drawio.svg)
-
-### Beam Position Monitor (BPM)
-
-The digital Beam Position Monitor (BPM) signal processing chain processes 4 button pickup RF signals ($A, B, C, D$) to compute beam position ($X, Y$), quadrupole moment ($Q$), and total beam intensity ($\Sigma$ / Sum) at multiple decimation bandwidths: Turn-by-Turn (TbT), Fast Acquisition (FA), and Slow Acquisition (SA).
-
-* **RTL Architecture**
-
-  The processing architecture consists of three core stages:
-  1. **Non-IQ Down-Conversion & CORDIC Detection**:
-     Raw ADC samples from the 4 pickup electrodes are downconverted to baseband $I/Q$ via [rtl/dsp/ddc.v](../rtl/dsp/ddc.v) using a shared [rtl/dsp/dds.v](../rtl/dsp/dds.v) Local Oscillator (NCO). A full-speed CORDIC vectoring engine (`cordicg_b22.v`, generated by [cordicgx.py](../submodules/bedrock/cordic/cordicgx.py)) computes the instantaneous magnitude of each channel:
-     $$A_i = \sqrt{I_i^2 + Q_i^2}, \quad i \in \{A, B, C, D\}$$
-
-     This is common to LLRF Non-IQ DDC logic and can be shared.
-
-  2. **Cascaded 3-Stage CIC Decimation Filters** ([examples/bpm/cic_mag3.v](../examples/bpm/cic_mag3.v)):
-     Three series second-order CIC decimators ([examples/bpm/cic_simple2.v](../examples/bpm/cic_simple2.v), DC gain normalized to 1) filter and downsample the button amplitudes sequentially with decimation strobes generated by [rtl/dsp/cic_timing.v](../rtl/dsp/cic_timing.v):
-     * **Turn-by-Turn (TbT, Stage 0)**: Decimated by $R_0 = 2^{\text{EX0}}$
-     * **Fast Acquisition (FA, Stage 1)**: Cascaded after Stage 0 and decimated by $R_1 = 2^{\text{EX1}}$ (cumulative decimation $R_{\text{FA}} = 2^{\text{EX0} + \text{EX1}}$)
-     * **Slow Acquisition (SA, Stage 2)**: Cascaded after Stage 1 and decimated by $R_2 = 2^{\text{EX2}}$ (cumulative decimation $R_{\text{SA}} = 2^{\text{EX0} + \text{EX1} + \text{EX2}}$)
-
-  3. **Difference-over-Sum ($\Delta / \Sigma$) Position Engine** ([examples/bpm/positionCalc.v](../examples/bpm/positionCalc.v)):
-     The filtered button amplitudes ($A=0, B=1, C=2, D=3$) feed a time-multiplexed pipelined divider and multiplier to compute normalized beam positions and beam intensity:
-
-     $$S = A + B + C + D$$
-
-     $$X = k_x \cdot \frac{(A + D) - (B + C)}{A + B + C + D}$$
-
-     $$Y = k_y \cdot \frac{(A + B) - (C + D)}{A + B + C + D}$$
-
-     $$Q = k_q \cdot \frac{(A + C) - (B + D)}{A + B + C + D}$$
-
-     where $k_x$, $k_y$, and $k_q$ are programmable calibration scaling factors (`xCalibration`, `yCalibration`, `qCalibration`).
-
-* **Simulation & Verification**
-
-  See [examples/bpm](../examples/bpm).
-
-  The cocotb testbench in [examples/bpm/test_cic_bpm.py](../examples/bpm/test_cic_bpm.py) (with top-level wrapper [examples/bpm/test_cic_bpm.sv](../examples/bpm/test_cic_bpm.sv)) tests the complete DSP chain from multi-channel RF ADC inputs through DDC, CORDIC magnitude detection, 3-stage series CIC filters, and position calculation:
-  * Drives 4 button channels with simulated RF sinusoidal carriers, DC offset, and random noise.
-  * Analytical Python DSP models (`BPM`, `CICFilter`, `CICSimple2` in [uspas_llrf_core/model/dsp.py](../uspas_llrf_core/model/dsp.py)) predict exact theoretical gains across the DDC, CORDIC, and CIC stages.
-  * Automated `check_sig()` assertions verify that measured TbT, FA, and SA signal sums ($S$) and calculated positions converge to analytical values with $< 0.01\%$ error across multiple facility configurations (`ALSU`, `USPAS`, `LEMP`, `AWA`).
-
-### LLRF Shell
-
-* RTL implementation
-
-  Putting things together, we can form a complete chain of digital frequency conversion with two independent feedback control loops with flexible ADC / DAC channel mapping, with independent ADC / DAC IF frequencies.
+  The shell puts a complete chain of digital frequency conversion, with two independent feedback control loops, flexible ADC / DAC channel mapping and independent ADC / DAC IF frequencies, around the core:
 
   ![llrf_shell](./fig/llrf_shell.drawio.svg)
 
@@ -412,7 +137,7 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
   See [designs/uspas/tb/llrf_shell](../designs/uspas/tb/llrf_shell).
 
-  A complete instantiation of `llrf_shell.sv` and its pre-processed application settings is tested under `cocotb` verification through the LBNL [Local Bus](https://github.com/BerkeleyLab/Bedrock/tree/master/localbus) control interface, which include:
+  A complete instantiation of the shell and its pre-processed application settings is tested under `cocotb` verification through the LBNL [Local Bus](https://github.com/BerkeleyLab/Bedrock/tree/master/localbus) control interface, which include:
   * A test signal driving an ADC channel with known frequency, amplitude and phase, for testing RX path including down-conversion;
   * A looped-back signal from one DAC channel to an ADC channel, for testing TX path including up-conversion;
   * A looped-back signal from the other DAC channel to an ADC channel, for testing feedback loop settings and closed-loop response;
@@ -425,11 +150,12 @@ The digital Beam Position Monitor (BPM) signal processing chain processes 4 butt
 
 * Calibration
 
-  The numerical DSP transfer function of each building element in `llrf_shell.sv` are modeled in [uspas_llrf_core/model](../uspas_llrf_core/model) (`LLRFShell` in [llrf_shell.py](../uspas_llrf_core/model/llrf_shell.py)).
+  The numerical DSP transfer function of each building element in the shell is modeled in the core ([uspas_llrf_core/model](https://github.com/BerkeleyLab/uspas_llrf_core/tree/main/uspas_llrf_core/model), `LLRFShell` in [llrf_shell.py](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/uspas_llrf_core/model/llrf_shell.py)).
 
-  The DSP models are used in both `cocotb` simulaiton, and the Python driver in [app/uspas_llrf/app](../app/uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
+  The DSP models are used in both `cocotb` simulation, and the Python driver in [app/uspas_llrf/app](../app/uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
 
   ![llrf_shell_cal](./fig/llrf_shell_cal.drawio.svg)
+
 
 ## Software
 

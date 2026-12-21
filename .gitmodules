@@ -1,4 +1,4 @@
-[submodule "submodules/bedrock"]
-	path = submodules/bedrock
+[submodule "bedrock"]
+	path = bedrock
 	url = https://github.com/BerkeleyLab/Bedrock.git
 	shallow = true

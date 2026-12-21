@@ -19,7 +19,7 @@ try:
 except ImportError:  # Python < 3.11
     import tomli as tomllib
 
-TOP = Path(__file__).resolve().parents[3]
+TOP = Path(__file__).resolve().parents[2]
 DESIGNS_DIR = TOP / 'designs'
 DESIGNS = ['uspas', 'awa', 'pip-ii', 'alsu', 'lemp']
 
