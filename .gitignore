@@ -13,7 +13,6 @@
 *_ipx/
 *_autogen/
 designs/*/_gen/
-rtl/tests/*/_gen/
 designs/*/tb/*/_gen/
 platform/marble_zest/bsp/_gen/
 platform/marble_zest/soc/**/*/*.o
@@ -46,8 +45,6 @@ designs/lemp/interlock/interlock_wrapper.json
 designs/lemp/interlock/interlock_wrapper_cdc_expand.v
 designs/lemp/interlock/interlock_wrapper_yosys.json
 designs/lemp/interlock/interlock_wrapper_cdc.txt
-rtl/tests/*/cordicg_b22.v
-examples/*/cordicg_b22.v
 platform/marble_zest/soc/**/*/init_llrf.c
 platform/marble_zest/soc/**/*/llrf_regs_addr.h
 platform/marble_zest/soc/**/*/marble_regs_addr.h
@@ -74,8 +71,6 @@ designs/*/marble/Vmarble_zest_frame
 # source lists and lint/topsim inputs written by make (step 14b)
 designs/*/llrf_shell.f
 designs/*/llrf_core.f
-# the IPs the core's tests and lint generate (uspas-llrf-core gen; rtl/ip_rules.mk)
-/build_ip/
 designs/lemp/interlock/interlock_wrapper.f
 platform/marble_zest/bsp/marble_bsp.f
 platform/marble_zest/soc/**/synth/system.f

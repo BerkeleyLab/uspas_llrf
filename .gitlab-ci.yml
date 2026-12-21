@@ -29,7 +29,9 @@ default:
     - export PATH=$XILINX_VIVADO/bin:$PATH
     - python3 -m venv .venv
     - source .venv/bin/activate
-    - pip install -e . -e app  # the core (repository root) and the app
+    # the app and, as its dependency, the core (uspas-llrf-core, its own repository),
+    # pinned in pyproject.toml; all requirements come from PyPI.
+    - pip install -e .
     - sv2v --version  # CI image: v0.0.12-19-g7808819 (doc/developer_guide.md)
 
 # Each job runs only when files it depends on change (rules:changes). In a
@@ -46,41 +48,23 @@ default:
     - dir_list.mk
     - settings.mk
     - pyproject.toml
-    - setup.py
-    - app/pyproject.toml
     - .gitmodules
-    - submodules/*
-    - submodules/**/*
-  # Python sources of the generated register maps, init values and models
-  regmap_py: &regmap_py
-    - uspas_llrf_core/*.py
-    - uspas_llrf_core/settings.json
-    - uspas_llrf_core/designs/*.py
-    - uspas_llrf_core/model/**/*.py
+    - bedrock/*
+    - bedrock/**/*
   # what the tests import: the core package, the app package's top level and
-  # the shared testbench; not app/ or tools/
+  # the shared testbench; not app/ or tools/ of the package
   test_py: &test_py
-    - uspas_llrf_core/**/*.{py,json}
-    - app/uspas_llrf/*.py
-    - app/uspas_llrf/tests/**/*.{py,json}
+    - uspas_llrf/*.py
+    - uspas_llrf/tests/**/*.{py,json}
   # all Python (flake8)
   python: &python
-    - uspas_llrf_core/**/*.{py,json}
-    - app/uspas_llrf/**/*.{py,json}
-    - rtl/tests/**/*.py
+    - uspas_llrf/**/*.{py,json}
     - platform/marble_zest/tests/*.py
-    - examples/**/*.py
     - platform/marble_zest/bsp/bsp_regmap.py
     - platform/marble_zest/soc/llrf/localbus_address_map.py
-    - setup.py
-  # portable RTL and its unit tests
-  rtl: &rtl
-    - rtl/**/*.{v,sv,vh,svh,vlt,py,mk}
-    - rtl/**/Makefile
   # the shell's RTL only (no tests, no localbus): the core's, and the base
   # shell with its design I/O types
   rtl_src: &rtl_src
-    - rtl/{dsp,core,frontend}/*.{v,sv,vh,svh,vlt}
     - platform/marble_zest/{llrf_shell,design_pkg}.sv
   # what the shell testbenches and checks share: cocotb rules, the base
   # shell's wrapper, the CDC skin
@@ -88,13 +72,6 @@ default:
     - platform/marble_zest/tests/*.{mk,py}
     - platform/marble_zest/tests/llrf_shell/*
     - platform/marble_zest/tests/llrf_shell_cdc/*
-  # localbus RTL, shared by the shell, the BSP and the SoC
-  localbus: &localbus
-    - rtl/localbus/*.{v,sv,vh,svh}
-  # the teaching examples (USPAS)
-  examples: &examples
-    - examples/**/*.{v,sv,vh,py,mk}
-    - examples/**/Makefile
   # design shells, register maps and their testbenches, all designs
   designs: &designs
     - designs/**/*.{v,sv,vh,svh,py,json,mk}
@@ -105,7 +82,6 @@ default:
   marble_bsp: &marble_bsp
     - platform/marble_zest/bsp/**/*.{v,sv,vh,json,mk,py,xdc}
     - platform/marble_zest/bsp/**/Makefile
-    - uspas_llrf_core/regdecl.py  # the register declarations bsp_regmap.py uses
   soc_common: &soc_common
     - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
     - platform/marble_zest/soc/**/Makefile
@@ -135,9 +111,7 @@ default:
 .rules:
   soc: &rules_soc
     - changes: *common
-    - changes: *regmap_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
     - changes: *soc_common
@@ -147,29 +121,12 @@ default:
   # (.gitlab/ci/hardware_runs.yml, through !reference)
   rtl: &rules_rtl
     - changes: *common
-    - changes: *regmap_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *designs_shared
     - changes: *marble_bsp
     - changes: *soc_common
     - changes: *platform
     - changes: *target_rtl
-
-# The core's paths alone (plan step 21c: what the core's repository will
-# hold), copied outside the checkout with its bedrock; PYTHONPATH puts that
-# copy's package ahead of the editable install. A core job that reaches
-# outside them (this repository's dir_list.mk, designs/, platform/) fails,
-# and so does one that imports the app (uspas_llrf), uninstalled here.
-.core_alone:
-  script:
-    - pip uninstall -y uspas_llrf
-    - mkdir -p /tmp/core/submodules
-    - git archive HEAD rtl uspas_llrf_core examples setup.py pyproject.toml LICENSE.txt | tar -x -C /tmp/core
-    - cp -r submodules/bedrock /tmp/core/submodules/
-    - export PYTHONPATH=/tmp/core
-    - cd /tmp/core
-    - python3 -c "import uspas_llrf_core as c; assert c.__file__.startswith('/tmp/core/'), c.__file__"
 
 flake8_check:
   stage: test
@@ -177,139 +134,28 @@ flake8_check:
     - changes: *common
     - changes: *python
   script:
-   - flake8 uspas_llrf_core app rtl/tests platform/marble_zest/tests examples platform/marble_zest/bsp/bsp_regmap.py
-     platform/marble_zest/soc/llrf/localbus_address_map.py setup.py
+   - flake8 uspas_llrf platform/marble_zest/tests platform/marble_zest/bsp/bsp_regmap.py platform/marble_zest/soc/llrf/localbus_address_map.py
 
 # this repository's Python tests: the designs' maps against their baselines
 # and the core's map checks, the core's manifest against the designs' source
-# lists (app/uspas_llrf/tests)
+# lists (uspas_llrf/tests)
 regmap_test:
   stage: test
   rules:
     - changes: *common
     - changes: *test_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *designs
   script:
-    - pytest app/uspas_llrf
-
-# the core's own tests, on the core's paths alone: its Python tests (maps,
-# generator, config, manifest) and the core lint (llrf_core with the
-# core-only map, from the manifest; the front-ends)
-core_test:
-  stage: test
-  rules:
-    - changes: *common
-    - changes: *test_py
-    - changes: *rtl
-    - changes: *localbus
-  script:
-    - !reference [.core_alone, script]
-    - pytest uspas_llrf_core
-    - make -C rtl/tests/llrf_core_lint
+    - pytest uspas_llrf
 
 sv_lint:
   stage: test
   rules:
     - changes: *common
-    - changes: *regmap_py
-    - changes: *rtl
-    - changes: *localbus
     - changes: *designs
   script:
     - for d in uspas alsu lemp awa pip-ii; do make -C designs/$d lint || exit 1; done
-
-# the core as a guest gets it (step 19d): the wheel installed in a new venv,
-# IPs generated outside the checkout with the shipped bedrock and with
-# --bedrock (a copy of the submodule), each linted from its own file list.
-# And the designs built from it (step 21b), with the checkout's rtl/ and
-# uspas_llrf_core/ moved aside: uspas's and lemp's maps and init registers
-# byte-identical with the editable build's, their source lists identical but
-# for where the core's RTL is, the uspas shell testbench, and the bedrock
-# files the core uses the same in this repository's bedrock as in the wheel.
-# The outputs are removed by hand: bedrock's clean also runs check_clean,
-# which fails on lemp's files
-core_wheel:
-  stage: test
-  rules:
-    - changes: *common
-    - changes: *test_py  # the package, its testbench (uspas_llrf_core/tb) included
-    - changes: *rtl_src
-    - changes: *localbus
-    - changes: *rtl_tb
-    - changes: *designs_shared
-  script:
-    - pip install build
-    - python -m build --wheel -o /tmp/core_wheel .
-    - python3 -m venv /tmp/core_venv
-    - /tmp/core_venv/bin/pip install "$(echo /tmp/core_wheel/*.whl)[test]" ./app
-    - for d in uspas lemp; do make -C designs/$d llrf_shell.f llrf_shell.json llrf_shell_init_regs.json || exit 1;
-        mkdir -p /tmp/ref/$d; cp designs/$d/llrf_shell.f designs/$d/llrf_shell.json designs/$d/llrf_shell_init_regs.json /tmp/ref/$d;
-        rm -rf designs/$d/_gen designs/$d/llrf_shell.f designs/$d/llrf_shell.json designs/$d/llrf_shell_init_regs.json; done
-    - mv rtl /tmp/rtl_aside && mv uspas_llrf_core /tmp/core_aside
-    - export PATH=/tmp/core_venv/bin:$PATH
-    - uspas-llrf-core config --bedrock-check submodules/bedrock
-    - rtl_dir=$(uspas-llrf-core config --rtl-dir)
-    - for d in uspas lemp; do make -C designs/$d llrf_shell.f llrf_shell.json llrf_shell_init_regs.json || exit 1;
-        cmp designs/$d/llrf_shell.json /tmp/ref/$d/llrf_shell.json || exit 1;
-        cmp designs/$d/llrf_shell_init_regs.json /tmp/ref/$d/llrf_shell_init_regs.json || exit 1;
-        sed "s#^$rtl_dir/#RTL/#" designs/$d/llrf_shell.f > /tmp/wheel.f;
-        sed "s#^$CI_PROJECT_DIR/rtl/#RTL/#" /tmp/ref/$d/llrf_shell.f > /tmp/ref.f;
-        diff /tmp/ref.f /tmp/wheel.f || exit 1; done
-    - make -C designs/uspas/tb/llrf_shell
-    - mv /tmp/rtl_aside rtl && mv /tmp/core_aside uspas_llrf_core
-    - cp -r submodules/bedrock /tmp/guest_bedrock
-    - cd /tmp
-    - /tmp/core_venv/bin/uspas-llrf-core gen --io axis -o ip_shipped
-    - /tmp/core_venv/bin/uspas-llrf-core gen --bus lb --bedrock /tmp/guest_bedrock -o ip_guest
-    - for d in ip_shipped ip_guest; do
-        verilator --lint-only -Wno-TIMESCALEMOD -Wno-PINCONNECTEMPTY --top-module llrf_core_ip
-        $d/rtl/core/lint_waivers.vlt -F $d/llrf_core_ip.f || exit 1; done
-    # the core's testbench on a generated IP (AXI4-Lite, baseband), from the wheel
-    - /tmp/core_venv/bin/uspas-llrf-core test -o core_tb
-
-# a core release (step 19d): a tag core-v<version>, after core_wheel has
-# passed, publishes the wheel to this project's package registry, the index
-# a guest installs from (doc/developer_guide.md). The tag must match the
-# version in pyproject.toml.
-core_release:
-  stage: test_designs
-  needs: [core_wheel]
-  rules:
-    - if: $CI_COMMIT_TAG =~ /^core-v/
-  script:
-    - pip install build twine
-    - python -m build --wheel -o dist .
-    - version=${CI_COMMIT_TAG#core-v}
-    - ls dist/uspas_llrf_core-${version}-py3-none-any.whl ||
-        { echo "tag $CI_COMMIT_TAG does not match the wheel's version:"; ls dist; exit 1; }
-    - TWINE_USERNAME=gitlab-ci-token TWINE_PASSWORD=${CI_JOB_TOKEN}
-        twine upload --repository-url ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/pypi
-        dist/uspas_llrf_core-${version}-py3-none-any.whl
-
-rtl_test:
-  stage: test
-  rules:
-    - changes: *common
-    - changes: *test_py
-    - changes: *regmap_py  # llrf_core_ip, axil_lb_bridge: uspas-llrf-core gen and its sample design
-    - changes: *rtl
-  script:
-    - !reference [.core_alone, script]
-    - make -C rtl/tests
-
-examples_test:
-  stage: test
-  rules:
-    - changes: *common
-    - changes: *test_py
-    - changes: *examples
-    - changes: *rtl_src
-    - changes: [rtl/dir_list.mk]
-  script:
-    - !reference [.core_alone, script]
-    - make -C examples
 
 lemp_unit_test:
   stage: test
@@ -317,7 +163,6 @@ lemp_unit_test:
     - changes: *common
     - changes: *test_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *rtl_tb
     - changes:
         - designs/rules.mk
@@ -330,9 +175,7 @@ llrf_cdc_test:
   stage: test
   rules:
     - changes: *common
-    - changes: *regmap_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *rtl_tb
     - changes:
         - designs/rules.mk
@@ -370,7 +213,6 @@ marble_bsp_test:
   rules:
     - changes: *common
     - changes: *marble_bsp
-    - changes: *localbus
   script:
     - cd platform/marble_zest/bsp
     - make
@@ -381,7 +223,6 @@ llrf_shell_test:
     - changes: *common
     - changes: *test_py
     - changes: *rtl_src
-    - changes: *localbus
     - changes: *rtl_tb
     - changes: *designs_shared
     - changes: *target_tests

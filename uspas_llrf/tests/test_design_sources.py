@@ -13,7 +13,7 @@ import pytest
 
 from uspas_llrf_core import paths, sources
 
-TOP = Path(__file__).resolve().parents[3]
+TOP = Path(__file__).resolve().parents[2]
 
 
 def listed_files(d, target):
@@ -24,7 +24,7 @@ def listed_files(d, target):
 def test_manifest_in_core_list():
     d = TOP / 'designs' / 'uspas'
     listed = set(listed_files(d, 'llrf_core.f'))
-    rtl, bedrock, gen = paths.rtl_root(), TOP / 'submodules' / 'bedrock', d / '_gen'
+    rtl, bedrock, gen = paths.rtl_root(), TOP / 'bedrock', d / '_gen'
     want = [gen / f[4:] if f.startswith('gen:') else rtl / f for f in sources.CORE_SV]
     want += [rtl / f for f in sources.RTL_V] + [bedrock / f for f in sources.BEDROCK_V]
     want.append(d / sources.CORDIC)
