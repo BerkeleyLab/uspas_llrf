@@ -7,7 +7,7 @@ BSP_DIR            = $(PLATFORM_DIR)/bsp
 PLATFORM_TESTS_DIR = $(PLATFORM_DIR)/tests
 DESIGNS_DIR        = $(TOP)designs
 
-# The core (plan steps 21b, 21c): its RTL and its Python package where it is
+# The core: its RTL and its Python package where it is
 # installed, as `uspas-llrf-core config` names them: the installed wheel's, or a
 # core checkout's rtl/ and uspas_llrf_core/ with an editable install (pip
 # install -e <core checkout>). Asked once per top-level make; sub-makes inherit

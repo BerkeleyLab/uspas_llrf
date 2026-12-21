@@ -164,7 +164,7 @@ make system_test MARBLE_SERIAL=61
 # Post-boot firmware check over the USB UART console (answers '?' with this commit's GIT_REV_ID)
 make system_console_test MARBLE_SERIAL=61
 
-# Direct LEEP CLI access
+# Direct LEEP CLI access (https://github.com/BerkeleyLab/leep, pip install leep; installed with the app)
 .venv/bin/leep leep://192.168.19.61:803 list
 .venv/bin/leep leep://192.168.19.61:803 reg <reg_name>
 .venv/bin/leep leep://192.168.19.61:803 reg <reg_name>=<val>

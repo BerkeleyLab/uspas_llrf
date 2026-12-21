@@ -18,7 +18,7 @@ authors = [
   {name = "Shreeharshini Murthy", email = "SDMurthy@lbl.gov"}
 ]
 description = "Digital LLRF Firmware Suite for USPAS: application, tools and testbenches"
-readme = "uspas_llrf/README.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "uspas-llrf-core[test,dev]==0.1.0",

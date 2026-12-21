@@ -1,6 +1,6 @@
-# LLRF Firmware for USPAS 2023
+# USPAS LLRF Firmware Suite
 
-This repository holds the firmware for USPAS 2023 LLRF course, on the [Marble](https://github.com/BerkeleyLab/Marble) and [Zest](https://github.com/BerkeleyLab/Zest) platform. The design originated from the LLRF system for the ALS-U Accumulator Ring, LBNL, and now also serves SLAC LEMP, ANL AWA and Fermilab PIP-II from one shared code base.
+This repository holds the firmware for [2027 USPAS](https://uspas.fnal.gov/programs/2027/ABQ/courses/low-level-rf.shtml) LLRF course, on the [Marble](https://github.com/BerkeleyLab/Marble) and [Zest](https://github.com/BerkeleyLab/Zest) platform. The design originated from the LLRF system for the ALS-U Accumulator Ring at LBNL, and now also serves The Linac Electronics Modernization Plan (LEMP) at SLAC, and Argonne Wakefield Accelerator Facility at ANL from one shared code base.
 
 ## Repository layout
 
@@ -9,12 +9,12 @@ This repository holds the firmware for USPAS 2023 LLRF course, on the [Marble](h
 | [designs/](designs/README.md) | One directory per design: its register map extensions and shell testbench, its Marble+Zest build (`marble/`) and firmware (`marble/soc/`) |
 | [platform/marble_zest/](platform/marble_zest) | The shared Marble+Zest board level: top-level RTL and rules (`synth/`, `lint/`, `topsim/`, `hw/`), board support (`bsp/`), the PicoRV32 SoC and its firmware (`soc/`) |
 | [uspas-llrf-core](https://github.com/BerkeleyLab/uspas_llrf_core) (separate repository) | The portable core, installed with `pip install uspas-llrf-core`: the RTL (`rtl/`), the register map (`regmap.py`), the DSP, core and shell models, the IP generator (`uspas-llrf-core gen`), its testbench (`uspas-llrf-core test`), the unit tests and the teaching examples (`examples/`) |
-| [uspas_llrf/](uspas_llrf/README.md) | Python: the application and dashboard, hardware tools, the Marble shell testbench |
+| [uspas_llrf/](uspas_llrf/) | Python: the application and dashboard, hardware tools, the Marble shell testbench |
 | [doc/](doc/README.md) | System design and DSP documentation, the [developer's guide](doc/developer_guide.md), demo notebooks |
 
 ## Global DSP frequency settings
 
-Each design (`DESIGN`) runs with one of the frequency sets (`FSET`) below (`pip-ii` uses `AWA`). [settings.mk](settings.mk) maps `DESIGN` to `FSET` and sets the DSP clock; [settings.json](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/uspas_llrf_core/settings.json) (in the core) holds the DSP and cavity parameters of each `FSET`. The designs, their shells and chassis I/O are described in [designs/README.md](designs/README.md).
+Each design (`DESIGN`) runs with one of the frequency sets (`FSET`) below. [settings.mk](settings.mk) maps `DESIGN` to `FSET` and sets the DSP clock; [settings.json](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/uspas_llrf_core/settings.json) (in the core) holds the DSP and cavity parameters of each `FSET`. The designs, their shells and chassis I/O are described in [designs/README.md](designs/README.md).
 
 ### LBNL ALSU settings
 
@@ -91,21 +91,18 @@ Details see [LLRF system upgrade of Argonne Wakefield Accelerator Facility](http
 See [doc/README.md](doc/README.md). The RTL unit tests and the teaching examples are in the [core repository](https://github.com/BerkeleyLab/uspas_llrf_core). Run a design's shell testbench:
 
 ```bash
-# the app; it installs the core (uspas-llrf-core) from PyPI, the version
-# pinned in pyproject.toml
 pip install -e .
-# a design's shell testbench (uspas, alsu, lemp, awa, pip-ii)
-make -C designs/uspas/tb/llrf_shell
+make -C designs/{DESIGN}/tb/llrf_shell
 ```
 
+where `DESIGN` is alsu, awa, lemp, uspas.
 
 ### Synthesize bitstream
 
 ```bash
 make -C designs/{DESIGN}/marble
 ```
-Where DESIGN is alsu, awa, lemp, uspas or pip-ii. Each design builds in its own
-directory, so designs can be built side by side. The shared rules are in
+Each design builds in its own directory, so designs can be built side by side. The shared rules are in
 [platform/marble_zest](platform/marble_zest/top_rules.mk); per-design SoC firmware settings are in `designs/{DESIGN}/marble/soc/`.
 
 ### Program bitstream to hardware
@@ -114,9 +111,8 @@ Provide the Zest reference clock signal at specified frequency in the above list
 
 ```bash
 make -C designs/{DESIGN}/marble system_config MARBLE_SERIAL=42 BITSTREAM=<bitstream>.bit
-make -C designs/{DESIGN}/marble system_test MARBLE_SERIAL=42
 ```
-Note 42 is the Marble serial number. `system_test` checks that the board answers, runs this commit and passed its boot self-test (`system_bist_pass`); it retries for up to a minute, so it can follow programming at once.
+Note `MARBLE_SERIAL=42` is the target serial number of the Marble FPGA carrier.
 
 ### Run dashboard
 
