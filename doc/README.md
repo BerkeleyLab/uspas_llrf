@@ -152,7 +152,7 @@ The shell connects the core to the board. The base shell ([platform/marble_zest/
 
   The numerical DSP transfer function of each building element in the shell is modeled in the core ([uspas_llrf_core/model](https://github.com/BerkeleyLab/uspas_llrf_core/tree/main/uspas_llrf_core/model), `LLRFShell` in [llrf_shell.py](https://github.com/BerkeleyLab/uspas_llrf_core/blob/main/uspas_llrf_core/model/llrf_shell.py)).
 
-  The DSP models are used in both `cocotb` simulation, and the Python driver in [app/uspas_llrf/app](../app/uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
+  The DSP models are used in both `cocotb` simulation, and the Python driver in [uspas_llrf/app](../uspas_llrf/app), where the calibration factors are illustrated in the following diagram:
 
   ![llrf_shell_cal](./fig/llrf_shell_cal.drawio.svg)
 
@@ -161,7 +161,17 @@ The shell connects the core to the board. The base shell ([platform/marble_zest/
 
 ### Python IO
 
-An example python class for packaging the LLRF application can be found in [app/uspas_llrf/app](../app/uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases.
+An example python class for packaging the LLRF application, `LLRFApp` ([app.py](../uspas_llrf/app/app.py)), can be found in [uspas_llrf/app](../uspas_llrf/app), where a few Jupyter notebook examples are provided as reference use cases ([doc/demos](demos)). The Marble board's readout is in [bsp.py](../uspas_llrf/app/bsp.py).
+
+### Dash GUI
+
+A web dashboard on top of `LLRFApp` ([dash.py](../uspas_llrf/app/dash.py), "LLRF Live Monitor & Control"): live waveforms and their amplitude and phase, the controls of the two loop controllers, and status panels for the slow data, the RF monitor snapshot, the RF power and arc interlocks, the RF permit and the board support info. Start it against a board with
+
+```bash
+python -m uspas_llrf.app.dash --addr 192.168.19.42:803
+```
+
+The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Options: `--host` and `--port` (default 8050) for the web server, `--debug`, and `--bypass-bist` to skip the boot self-test check. The design configuration comes from the bitstream the board runs.
 
 ### EPICS IOC
 

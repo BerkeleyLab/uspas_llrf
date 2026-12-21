@@ -1,6 +1,6 @@
 # USPAS LLRF Firmware Suite
 
-This repository holds the firmware for [2027 USPAS](https://uspas.fnal.gov/programs/2027/ABQ/courses/low-level-rf.shtml) LLRF course, on the [Marble](https://github.com/BerkeleyLab/Marble) and [Zest](https://github.com/BerkeleyLab/Zest) platform. The design originated from the LLRF system for the ALS-U Accumulator Ring at LBNL, and now also serves The Linac Electronics Modernization Plan (LEMP) at SLAC, and Argonne Wakefield Accelerator Facility at ANL from one shared code base.
+This repository holds the firmware for [2027 USPAS LLRF course](https://uspas.fnal.gov/programs/2027/ABQ/courses/low-level-rf.shtml), on the [Marble](https://github.com/BerkeleyLab/Marble) and [Zest](https://github.com/BerkeleyLab/Zest) platform. The design originated from the LLRF system for the ALS-U Accumulator Ring at LBNL, and now also serves The Linac Electronics Modernization Plan (LEMP) at SLAC, and Argonne Wakefield Accelerator Facility (AWA) at ANL from one shared code base.
 
 ## Repository layout
 
