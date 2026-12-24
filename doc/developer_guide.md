@@ -13,7 +13,7 @@ Always use the local virtual environment at `.venv/` (Python 3.13):
 
 Required system & FPGA tools:
 - **Verilator** (v5.052 tested; the lints, topsim and the cocotb testbenches) or **Icarus Verilog** (v12.0 tested; some unit tests, the SoC and BSP testbenches)
-- **cocotb** (v2.0.1)
+- **cocotb** (v2.1.0)
 - **Yosys** (the CDC checks)
 - **sv2v** (v0.0.12-19-g7808819 in CI; v0.0.12 and v0.0.13 give identical output): converts the SystemVerilog shells (`platform/marble_zest/llrf_shell.sv`, `designs/lemp/llrf_shell.sv`, the core's `rtl/{core,frontend,localbus}/*.sv`) into `llrf_shell_expand.v` for the Yosys CDC check (`platform/marble_zest/tests/llrf_shell_cdc`). Vivado, the top-level lint, topsim and the shell testbenches read the SystemVerilog directly, from the source lists (`designs/<design>/llrf_shell.f`, merged into `designs/<design>/marble/marble_zest_top.f`)
 - **Xilinx Vivado 2022.1+** (for bitstream synthesis and `top_sim`)
