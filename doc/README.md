@@ -29,7 +29,7 @@ As part of the full-stack open source firmware development in Berkeley Lab, we l
 
 * [Icarus Verilog](https://github.com/steveicarus/iverilog): tested version v12.0.
 * [Verilator](https://github.com/verilator/verilator): tested version 5.052.
-* [cocotb](https://github.com/cocotb/cocotb): tested version 2.0.1.
+* [cocotb](https://github.com/cocotb/cocotb): tested version 2.1.0.
 * [yosys](https://github.com/YosysHQ/yosys), with Bedrock's `cdc_snitch` for the clock domain crossing checks.
 * [sv2v](https://github.com/zachjs/sv2v): tested version 0.0.12, which converts the SystemVerilog sources for Yosys.
 
