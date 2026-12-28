@@ -21,7 +21,7 @@ description = "Digital LLRF Firmware Suite for USPAS: application, tools and tes
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "uspas-llrf-core[test,dev]==0.1.1",
+    "uspas-llrf-core[test,dev]==0.2.0",
     "pandas>=3.0.0",
     "pyserial>=3.5",
     "leep>=1.0.0",
