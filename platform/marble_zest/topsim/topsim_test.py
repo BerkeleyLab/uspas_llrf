@@ -118,6 +118,19 @@ def load(fn):
         return json.load(f)
 
 
+def split_arrays(regs):
+    """A block's registers named as in the merged map: bedrock's merge_json.py
+    splits an array of up to 4 words into one register per word."""
+    out = {}
+    for name, v in regs.items():
+        aw = v.get('addr_width', 0)
+        if 0 < aw <= 2:
+            out.update({f'{name}_{n}': {**v, 'addr_width': 0, 'base_addr': base(v) + n} for n in range(1 << aw)})
+        else:
+            out[name] = v
+    return out
+
+
 def base(v):
     b = v['base_addr']
     return int(b, 0) if isinstance(b, str) else b
@@ -147,7 +160,7 @@ def main():
 
     check = Checks()
     merged = load(args.merged)
-    blocks = {os.path.splitext(os.path.basename(f))[0]: load(f) for f in args.json}
+    blocks = {os.path.splitext(os.path.basename(f))[0]: split_arrays(load(f)) for f in args.json}
     blocks.pop(TOP_JSON, None)
     sim = Sim([args.sim], args.port, args.log)
     try:
