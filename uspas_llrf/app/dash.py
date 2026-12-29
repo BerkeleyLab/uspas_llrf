@@ -2006,7 +2006,8 @@ def board_conf(addr):
     from uspas_llrf import dsp_config
     try:
         LLRFApp.wait_ready(addr)
-        design = str(LEEPDevice(addr, timeout=0.5).descript).strip().upper()
+        # leep.build_rom pads a name with an odd number of letters with '.'
+        design = str(LEEPDevice(addr, timeout=0.5).descript).strip().rstrip('.').upper()
     except Exception as e:
         raise SystemExit(f"Could not read the board's design (descript) at {addr}: {e}")
     if design not in dsp_config:
