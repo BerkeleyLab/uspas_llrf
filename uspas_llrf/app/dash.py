@@ -76,14 +76,15 @@ def format_bsp_records(bsp_info):
 
     for ix in range(3):
         ina = m['ina219'][ix]
+        v = bsp_info.ina219_values(ina)
         records.append({
             'Category': 'Marble',
             'Component': f"INA219 {_s(ina['refdes'])} {_s(ina['name'])}",
             'Parameter': 'Vbus / Current / Power / Vshunt',
-            'Value': (f"{ina['vbus'] / 1e3:.2f} V | "
-                      f"{ina['current'] / 1e3:.1f} mA | "
-                      f"{ina['power'] / 1e3:.1f} mW | "
-                      f"{ina['vshunt'] / 1e3:.2f} mV")
+            'Value': (f"{v['vbus']:.2f} V | "
+                      f"{v['current'] * 1e3:.1f} mA | "
+                      f"{v['power']:.2f} W | "
+                      f"{v['vshunt'] * 1e3:.2f} mV")
         })
 
     for ix in range(2):
@@ -2005,7 +2006,8 @@ def board_conf(addr):
     from uspas_llrf import dsp_config
     try:
         LLRFApp.wait_ready(addr)
-        design = str(LEEPDevice(addr, timeout=0.5).descript).strip().upper()
+        # leep.build_rom pads a name with an odd number of letters with '.'
+        design = str(LEEPDevice(addr, timeout=0.5).descript).strip().rstrip('.').upper()
     except Exception as e:
         raise SystemExit(f"Could not read the board's design (descript) at {addr}: {e}")
     if design not in dsp_config:

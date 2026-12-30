@@ -10,9 +10,12 @@ class MarbleDevInfo:
         ('name', 'S4'),
         ('rshunt_mOhm', 'u2'),
         ('current_lsb_uA', 'u2'),
-        ('vshunt', 'i2'),    # uV
+        # vshunt and power are not used: the firmware's values are wrong
+        # (vshunt 10 times too large, and both overflow 16 bits). See
+        # ina219_values().
+        ('vshunt', 'i2'),
         ('vbus', 'u2'),      # mV
-        ('power', 'u2'),     # uW
+        ('power', 'u2'),
         ('current', 'i4'),   # uA
     ]
 
@@ -116,6 +119,22 @@ class MarbleDevInfo:
         self.data = np.frombuffer(buf, dtype=self.info_dtype)
         return self.data
 
+    @staticmethod
+    def ina219_values(item):
+        """Supply values of one INA219 record.
+
+        Power and shunt voltage are calculated from the bus voltage, the
+        current and the shunt resistance. The sign of the current is the
+        direction of flow through the shunt.
+
+        Returns:
+            dict: vbus [V], current [A], power [W] (magnitude), vshunt [V]
+        """
+        vbus = float(item['vbus']) * 1e-3
+        current = float(item['current']) * 1e-6
+        return dict(vbus=vbus, current=current, power=abs(vbus * current),
+                    vshunt=current * float(item['rshunt_mOhm']) * 1e-3)
+
     def format_marble_info(self, d):
         """format marble_info from decoded data
         Args:
@@ -130,12 +149,13 @@ class MarbleDevInfo:
             s += f"  IN {item['xpt_status'][ix]} -> OUT {ix}\n"
         for ix in range(3):
             item = d['ina219'][ix]
+            v = self.ina219_values(item)
             s += (
                 f"INA219 {item['refdes'].decode()}, {item['name'].decode()}:\n"
-                f"  Vshunt     : {item['vshunt'] / 1e3:8.1f} mV\n"
-                f"  Power      : {item['power'] / 1e3:8.1f} mW\n"
-                f"  Vbus       : {item['vbus'] / 1e3:8.1f} V\n"
-                f"  Current    : {item['current'] / 1e3:8.1f} mA\n"
+                f"  Vshunt     : {v['vshunt'] * 1e3:8.1f} mV\n"
+                f"  Power      : {v['power']:8.2f} W\n"
+                f"  Vbus       : {v['vbus']:8.2f} V\n"
+                f"  Current    : {v['current'] * 1e3:8.1f} mA\n"
             )
         for ix in range(2):
             item = d['pca9555'][ix]
