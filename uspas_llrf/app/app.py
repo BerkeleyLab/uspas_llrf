@@ -45,7 +45,13 @@ class LLRFApp(LEEPDevice):
                  wave_samp_per=1,
                  loopback_test=False,
                  assert_system_bist=True,
-                 timeout=0.1, wait=10.0, **kwargs):
+                 timeout=0.1, wait=10.0, read_only=False, **kwargs):
+        # read_only: never write to the board (exchange() refuses), so it is
+        # safe beside a running IOC or dashboard. wave_samp_per and chan_keep
+        # are then the board's, not the arguments.
+        self.read_only = read_only
+        if read_only and loopback_test:
+            raise ValueError('loopback_test writes to the board')
         # The first exchange after `make system_config` has to resolve the
         # board's MAC (ARP) and outlasts LEEP's single 0.1 s try; wait_ready
         # retries until the board answers. wait=0 skips it.
@@ -64,8 +70,12 @@ class LLRFApp(LEEPDevice):
         self.app_name = f'{conf}_LLRF'
         self.n_dac, self.n_adc = 2, 8
 
-        self.wave_samp_per = wave_samp_per
-        self.chan_keep = chan_keep
+        if read_only:
+            # 0 on a board whose firmware has not initialized the shell
+            wave_samp_per = max(1, int(self.wave_samp_per))
+        else:
+            self.wave_samp_per = wave_samp_per
+            self.chan_keep = chan_keep
 
         self.model = LLRFShell(self.config, wave_samp_per=wave_samp_per)
         self.cic_base_period = self.config['CIC_BASE_PERIOD']
@@ -87,6 +97,14 @@ class LLRFApp(LEEPDevice):
                 ('tx_phase_offset', init_regs.tx_phase_offset)
             ])
             logger.warning('IF loop back testing: IF_dac equals IF_adc.')
+
+    def exchange(self, addrs, values=None):
+        """All LEEP reads and writes pass here."""
+        if self.read_only and values is not None:
+            values = list(values)
+            if any(v is not None for v in values):
+                raise PermissionError('LLRFApp(read_only=True) does not write to the board')
+        return super().exchange(addrs, values)
 
     @property
     def wave_samp_per(self):

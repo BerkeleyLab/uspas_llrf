@@ -102,7 +102,7 @@ class EvgCom:
         self._verify_header(response, packet)
 
 
-def parse_args() -> ArgumentParser:
+def parse_args(argv=None):
     parser = ArgumentParser(prog="devg", description=__doc__)
     parser.add_argument(
         "-v", "--verbose", action="store_true")
@@ -116,11 +116,11 @@ def parse_args() -> ArgumentParser:
     parser.add_argument(
         "-r", "--reboot", action="store_true", help="Reboot Dual-EVG."
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-if __name__ == "__main__":
-    args = parse_args()
+def main(argv=None):
+    args = parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING,
         format="%(asctime)s [%(levelname)s] %(message)s",
@@ -135,3 +135,7 @@ if __name__ == "__main__":
 
     if args.reboot:
         com.reboot()
+
+
+if __name__ == "__main__":
+    main()

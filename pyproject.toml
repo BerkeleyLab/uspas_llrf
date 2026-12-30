@@ -32,9 +32,15 @@ dependencies = [
 ]
 license = "LicenseRef-Government-Use"
 
+[project.scripts]
+ullrf_cli = "uspas_llrf.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/BerkeleyLab/uspas_llrf"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["uspas_llrf*"]
+
+[tool.setuptools.package-data]
+"uspas_llrf.tools" = ["marble.cfg"]

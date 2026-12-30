@@ -153,7 +153,9 @@ Four checks, each in CI:
 ```bash
 cd designs/uspas/marble
 
-# Program FPGA over OpenOCD (set MARBLE_SERIAL to the board's serial number)
+# Program FPGA over OpenOCD (set MARBLE_SERIAL to the board's serial number). A board
+# with a hex serial number also needs IP_ADDRESS=<address> in system_test.
+# Without make: ullrf_cli fpga program --sn 61 <file>.bit (doc/README.md)
 make system_config MARBLE_SERIAL=61
 
 # Test Ethernet, the git ID and the system self-test via LEEP (IP 192.168.19.<SERIAL>);

@@ -14,6 +14,7 @@ import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 
 from uspas_llrf.app.app import LLRFApp
+from uspas_llrf.app.board import board_conf
 from uspas_llrf_core.model.llrf_shell import DacDriveSel, WaveTrigSel
 
 logger = logging.getLogger(__name__)
@@ -1995,26 +1996,6 @@ def main():
     conf = board_conf(args.addr)
     llrf = LLRFApp(addr=args.addr, conf=conf, assert_system_bist=(not args.bypass_bist))
     run_dash(llrf, host=args.host, port=args.port, debug=args.debug)
-
-
-def board_conf(addr):
-    """The configuration of the board at addr: the design of the bitstream it
-    runs (descript, e.g. 'alsu' -> 'ALSU'). The model's gains, and with them
-    the setpoints and monitors in ADC counts, must be the board's, so there
-    is no override."""
-    from leep.raw import LEEPDevice
-    from uspas_llrf import dsp_config
-    try:
-        LLRFApp.wait_ready(addr)
-        # leep.build_rom pads a name with an odd number of letters with '.'
-        design = str(LEEPDevice(addr, timeout=0.5).descript).strip().rstrip('.').upper()
-    except Exception as e:
-        raise SystemExit(f"Could not read the board's design (descript) at {addr}: {e}")
-    if design not in dsp_config:
-        raise SystemExit(f"Board design {design!r} has no configuration "
-                         f"(known: {', '.join(dsp_config)})")
-    logger.info(f"Configuration {design} from the board's bitstream")
-    return design
 
 
 if __name__ == '__main__':

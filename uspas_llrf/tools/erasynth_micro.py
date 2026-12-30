@@ -69,14 +69,14 @@ class EraSynthMicro:
         self.send_command('>GH')
 
 
-if __name__ == "__main__":
+def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument('--port', '-p', default='/dev/ttyACM3')
     p.add_argument('--frequency', '-f', help='frequency [Hz]', type=float)
     p.add_argument('--amplitude', '-a', help='amplitude [dBm]', type=float)
     p.add_argument('--read_freq', '-r', help='read freq [Hz]',
                    action='store_true')
-    args = p.parse_args()
+    args = p.parse_args(argv)
     with EraSynthMicro(port=args.port) as era_synth:
         era_synth.read_temperature()
         if args.read_freq:
@@ -87,3 +87,7 @@ if __name__ == "__main__":
         if args.amplitude is not None:
             era_synth.set_amplitude(args.amplitude)
         era_synth.update_lcd_home()
+
+
+if __name__ == "__main__":
+    main()

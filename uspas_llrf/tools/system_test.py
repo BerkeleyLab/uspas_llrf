@@ -101,7 +101,7 @@ def check_console(port, git_id, tries):
     print(f'console GIT_REV_ID {rev:08x} OK')
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('ip', help="the board's IP address, e.g. 192.168.19.42")
     ap.add_argument('--port', type=int, default=803, help='LEEP UDP port')
@@ -109,7 +109,7 @@ def main():
     ap.add_argument('--timeout', type=float, default=60.0, help='seconds each network check retries')
     ap.add_argument('--console', metavar='PORT', help='also check the SoC console on this tty')
     ap.add_argument('--tries', type=int, default=3, help='console queries')
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     try:
         check_board(a.ip, a.port, a.git_id, a.timeout)
         if a.console:

@@ -1,13 +1,14 @@
 # Programming a Marble and checking it (top_rules.mk).
 .PHONY: system_config system_test system_console_test console
 
+# boards with a hex serial number: give IP_ADDRESS on the command line
 IP_ADDRESS = 192.168.19.$(MARBLE_SERIAL)
 
 system_config:
 	@echo "Using Marble with serial number $(MARBLE_SERIAL)"
 	openocd \
 	-c "adapter serial $(MARBLE_SN);" \
-	-f $(TOP_COMMON_DIR)/hw/marble.cfg \
+	-f $(TOP)uspas_llrf/tools/marble.cfg \
 	-c "init; xc7_program xc7.tap; pld load 0 $(BITSTREAM); exit"
 
 #: SoC console on the Marble's USB UART (see platform/marble_zest/soc/synth/Makefile)
