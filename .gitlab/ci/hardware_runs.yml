@@ -8,6 +8,10 @@
   # the rules of the llrf_synthesis instance it needs (same TARGET); a needs
   # on a job missing from the pipeline makes GitLab reject the pipeline
   rules:
+    # project variable HW_RUNS=off (Settings > CI/CD > Variables): no hardware
+    # jobs while the test rack is down; delete the variable to have them back
+    - if: $HW_RUNS == "off"
+      when: never
     - !reference [.rules, rtl]
   variables:
     MARBLE_SERIAL: 42
