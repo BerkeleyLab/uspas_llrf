@@ -173,6 +173,30 @@ python -m uspas_llrf.app.dash --addr 192.168.19.42:803
 
 The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Options: `--host` and `--port` (default 8050) for the web server, `--debug`, and `--bypass-bist` to skip the boot self-test check. The design configuration comes from the bitstream the board runs.
 
+### Command line tool
+
+`ullrf_cli` ([uspas_llrf/cli](../uspas_llrf/cli/__init__.py)) shows a board's status, programs it and sets the Zest reference clock. `pip install -e .` installs it; `ullrf_cli COMMAND --help` lists the options.
+
+| Command | Purpose |
+|---|---|
+| `ullrf_cli info` | Design, git ID, self-test, clock and NCO frequencies; `--boot-log` adds the CPU's boot log |
+| `ullrf_cli rf` | RF amplitudes and phases, CW or pulsed drive |
+| `ullrf_cli inlk` | RF power and arc interlocks, thresholds in ADC counts, permits |
+| `ullrf_cli loop` | Feedback loops |
+| `ullrf_cli timing` | Trigger source, delays and event receiver |
+| `ullrf_cli bsp` | Board supplies, clocks and temperatures |
+| `ullrf_cli fpga target --sn 42` | Save the default board; without options, show it and the Marbles on USB |
+| `ullrf_cli fpga program --sn 42 FILE.bit` | Load a bitstream over USB, after asking, then check the board |
+| `ullrf_cli fpga ci_bitfile PIPELINE` | Download a CI pipeline's bitstreams (needs a GitLab token) |
+| `ullrf_cli util system_test` | Check that the board runs and passed its self-test |
+| `ullrf_cli util clock_box --design uspas` | Set a [clock_box](https://betz-engineering.ch/open_hardware/clock_box/) to a design's Zest reference clock; without options, read it |
+| `ullrf_cli util erasynth_micro`, `util dual_evg` | ERASynth Micro clock source, event generator |
+
+- **Status commands only read**, so they are safe beside a running IOC or dashboard, and they also work if the self-test failed. `--json` prints JSON.
+- **Which board:** `--sn` or `--ip`, else `$ULLRF_SN` or `$ULLRF_IP`, else the saved default. `fpga program` uses the default only if that board is the only Marble on USB; with several connected, give `--sn`.
+- **Serial numbers** are text: six decimal digits, or a hex string such as `0xF104` on newer Marbles. Leading zeros and case don't matter.
+- **Address:** it is set in the Marble's microcontroller, over its serial console. By convention it is `192.168.19.<serial number>` for a decimal number up to 254, which the tool assumes; for other boards give `--ip`, or save it once with `ullrf_cli fpga target --sn 0xF104 --ip <address>`.
+
 ### EPICS IOC
 
 See LBNL [FEED](https://gitlab.lbl.gov/drivers/FEED).

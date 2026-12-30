@@ -3,7 +3,7 @@
 Fetches the artifacts of the pipeline's llrf_synthesis jobs (one per design)
 from GitLab and extracts designs/<design>/marble/*.bit (top/<design>/*.bit
 before plan step 14g) into the checkout you run it in (or --dest), where
-`make -C designs/<design>/marble system_config BITSTREAM=<file>` finds them.
+`ullrf_cli fpga program --sn <serial number> <file>` can load them.
 
     python -m uspas_llrf.tools.ci_bitfiles PIPELINE [--designs lemp uspas] [--dest DIR]
 
@@ -91,7 +91,7 @@ def checkout(start):
     return None
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('pipeline', type=int, help='pipeline ID, e.g. 19610')
     parser.add_argument('--designs', nargs='*', help='designs to fetch (default: all built)')
@@ -100,7 +100,7 @@ def main():
                              'the current directory, else the one holding this file)')
     parser.add_argument('--host', default=HOST)
     parser.add_argument('--project', default=PROJECT)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.dest is None:
         args.dest = checkout(Path.cwd()) or checkout(Path(__file__).resolve().parent)
         if args.dest is None:
@@ -124,7 +124,7 @@ def main():
             print(f'{design}: job {job["id"]} artifacts not available ({e.code}; expired?)')
             continue
         for path in extract_bits(data, design, args.dest):
-            print(f'{design}: {path}  (make -C designs/{design}/marble system_config BITSTREAM={path.name})')
+            print(f'{design}: {path}  (ullrf_cli fpga program --sn <serial number> {path})')
 
 
 if __name__ == '__main__':

@@ -27,6 +27,7 @@ SYNTH_OPT   += -DEVR_GT_REF_FREQ_MHZ=$(CFG_$(FSET)_EVR_GT_REF_FREQ_MHZ)
 CFLAGS      += -DDSP_FREQ_MHZ=$(CFG_$(FSET)_DSP_FREQ_MHZ)
 CFLAGS      += -DEVR_GT_REF_FREQ_MHZ=$(CFG_$(FSET)_EVR_GT_REF_FREQ_MHZ)
 
-# Serial number of Marble board, 6 digits
+# Serial number of the Marble board: a decimal number (padded to 6 digits), or
+# on newer boards the hex string exactly as USB reports it, e.g. 0xF104.
 MARBLE_SERIAL = 122
-MARBLE_SN = $(shell printf %06d $(MARBLE_SERIAL))
+MARBLE_SN = $(shell printf %6s '$(MARBLE_SERIAL)' | tr ' ' 0)

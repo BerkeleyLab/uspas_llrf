@@ -14,10 +14,17 @@
     # SoC console tty of that Marble on the runner (no udev /dev/serial/by-id in the job)
     CONSOLE_PORT: /dev/ttyUSB9
 
+# load this commit's bitstream over USB and check the board over the network
+# (address, git ID, boot self-test), then again with the SoC console
+.program_and_test:
+  script:
+    - ullrf_cli fpga program --sn ${MARBLE_SERIAL} --yes designs/${TARGET}/marble/marble_zest_top_${TARGET}.${CI_COMMIT_SHORT_SHA}.bit
+    - ullrf_cli util system_test --sn ${MARBLE_SERIAL} --git-id ${CI_COMMIT_SHA} --console ${CONSOLE_PORT}
+
 alsu_run:
   extends: .hw_run
   variables:
-    TARGET: alsu  # for the rules, as in the llrf_synthesis it needs
+    TARGET: alsu  # for the rules and the bitstream, as in the llrf_synthesis it needs
     EVG_F: 125.1e6
     CLK_F: 458.7e6
   needs:
@@ -26,14 +33,11 @@ alsu_run:
         matrix:
           - TARGET: alsu
   script:
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM4 -f ${EVG_F}  # EVG ref
-    - python3 -m uspas_llrf.tools.dual_evg -r
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM4 -f ${EVG_F}  # EVG ref
+    - ullrf_cli util dual_evg -r
     - sleep 10
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
-    - cd designs/alsu/marble
-    - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
+    - !reference [.program_and_test, script]
 
 awa_run:
   extends: .hw_run
@@ -46,11 +50,8 @@ awa_run:
         matrix:
           - TARGET: awa
   script:
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
-    - cd designs/awa/marble
-    - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
+    - !reference [.program_and_test, script]
 
 lemp_run:
   extends: .hw_run
@@ -64,14 +65,11 @@ lemp_run:
         matrix:
           - TARGET: lemp
   script:
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM4 -f ${EVG_F}  # EVG ref
-    - python3 -m uspas_llrf.tools.dual_evg -r
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM4 -f ${EVG_F}  # EVG ref
+    - ullrf_cli util dual_evg -r
     - sleep 10
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
-    - cd designs/lemp/marble
-    - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
+    - !reference [.program_and_test, script]
 
 uspas_run:
   extends: .hw_run
@@ -84,8 +82,5 @@ uspas_run:
         matrix:
           - TARGET: uspas
   script:
-    - python3 -m uspas_llrf.tools.erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
-    - cd designs/uspas/marble
-    - make system_config MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_test MARBLE_SERIAL=${MARBLE_SERIAL}
-    - make system_console_test MARBLE_SERIAL=${MARBLE_SERIAL} CONSOLE_PORT=${CONSOLE_PORT}
+    - ullrf_cli util erasynth_micro -p /dev/ttyACM5 -f ${CLK_F}  # CLK ref
+    - !reference [.program_and_test, script]

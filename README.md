@@ -110,9 +110,10 @@ Each design builds in its own directory, so designs can be built side by side. T
 Provide the Zest reference clock signal at specified frequency in the above list, at +3dBm.
 
 ```bash
-make -C designs/{DESIGN}/marble system_config MARBLE_SERIAL=42 BITSTREAM=<bitstream>.bit
+pip install -e .
+ullrf_cli fpga program --sn 42 <bitstream>.bit
 ```
-Note `MARBLE_SERIAL=42` is the target serial number of the Marble FPGA carrier.
+`42` is the serial number of the Marble FPGA carrier. The command also checks the board afterwards. See [the command line tool](doc/README.md#command-line-tool); without it, `make -C designs/{DESIGN}/marble system_config MARBLE_SERIAL=42 BITSTREAM=<bitstream>.bit` programs the board.
 
 ### Run dashboard
 
