@@ -5,7 +5,20 @@ workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: never
+    # What rules:changes compares with (compare_to in .paths): a full run on a
+    # tag, from the web UI or a schedule: the repository's first commit, so
+    # that every path counts as changed
+    - if: $CI_COMMIT_TAG || $CI_PIPELINE_SOURCE != "push"
+      variables:
+        COMPARE_BASE: ccefb694ac12658c771fed812b27113e32ac754b
+    # a new branch's first push: main
+    - if: $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000"
+      variables:
+        COMPARE_BASE: refs/heads/main
+    # a later push: the branch's previous commit
     - when: always
+      variables:
+        COMPARE_BASE: $CI_COMMIT_BEFORE_SHA
 
 stages:
   - test
@@ -15,8 +28,6 @@ stages:
 
 variables:
   XILINX_VIVADO: /non-free/Xilinx/Vivado_and_Vitis/2022.1/Vivado/2022.1
-  DOCKER_HOST: tcp://docker:2375/
-  DOCKER_DRIVER: overlay2
   GIT_SUBMODULE_STRATEGY: normal
 
 include:
@@ -34,79 +45,106 @@ default:
     - pip install -e .
     - sv2v --version  # CI image: v0.0.12-19-g7808819 (doc/developer_guide.md)
 
-# Each job runs only when files it depends on change (rules:changes). In a
-# branch pipeline the push is compared with the branch's previous commit; the
-# first push of a new branch, and pipelines run from the web UI, a schedule
-# or a tag, run every job. A job matches if any of its path groups does.
+# Each job runs only when files it depends on change (rules:changes), compared
+# with COMPARE_BASE (workflow, above): a push with the branch's previous commit,
+# a new branch's first push with main. Tags, and pipelines run from the web UI
+# or a schedule, run every job. A job matches if any of its path groups does.
 # Matrix jobs (TARGET) substitute their own design into the paths, so a
 # design builds and tests only for its own files and the shared ones.
 .paths:
   # every job: CI, build setup, Python packages, the bedrock submodule
   common: &common
-    - .gitlab-ci.yml
-    - .gitlab/ci/**/*
-    - dir_list.mk
-    - settings.mk
-    - pyproject.toml
-    - .gitmodules
-    - bedrock/*
-    - bedrock/**/*
+    compare_to: $COMPARE_BASE
+    paths:
+      - .gitlab-ci.yml
+      - .gitlab/ci/**/*
+      - dir_list.mk
+      - settings.mk
+      - pyproject.toml
+      - .gitmodules
+      - bedrock  # the submodule's commit: one path, no files under it
   # what the tests import: the core package, the app package's top level and
   # the shared testbench; not app/ or tools/ of the package
   test_py: &test_py
-    - uspas_llrf/*.py
-    - uspas_llrf/tests/**/*.{py,json}
+    compare_to: $COMPARE_BASE
+    paths:
+      - uspas_llrf/*.py
+      - uspas_llrf/tests/**/*.{py,json}
   # all Python (flake8)
   python: &python
-    - uspas_llrf/**/*.{py,json}
-    - platform/marble_zest/tests/*.py
-    - platform/marble_zest/bsp/bsp_regmap.py
-    - platform/marble_zest/soc/llrf/localbus_address_map.py
+    compare_to: $COMPARE_BASE
+    paths:
+      - .flake8
+      - uspas_llrf/**/*.{py,json}
+      - platform/marble_zest/tests/*.py
+      - platform/marble_zest/bsp/bsp_regmap.py
+      - platform/marble_zest/soc/llrf/localbus_address_map.py
   # the shell's RTL only (no tests, no localbus): the core's, and the base
   # shell with its design I/O types
   rtl_src: &rtl_src
-    - platform/marble_zest/{llrf_shell,design_pkg}.sv
+    compare_to: $COMPARE_BASE
+    paths:
+      - platform/marble_zest/{llrf_shell,design_pkg}.sv
   # what the shell testbenches and checks share: cocotb rules, the base
   # shell's wrapper, the CDC skin
   rtl_tb: &rtl_tb
-    - platform/marble_zest/tests/*.{mk,py}
-    - platform/marble_zest/tests/llrf_shell/*
-    - platform/marble_zest/tests/llrf_shell_cdc/*
+    compare_to: $COMPARE_BASE
+    paths:
+      - platform/marble_zest/tests/*.{mk,py}
+      - platform/marble_zest/tests/llrf_shell/*
+      - platform/marble_zest/tests/llrf_shell_cdc/*
   # design shells, register maps and their testbenches, all designs
   designs: &designs
-    - designs/**/*.{v,sv,vh,svh,py,json,mk}
-    - designs/**/Makefile
+    compare_to: $COMPARE_BASE
+    paths:
+      - designs/**/*.{v,sv,vh,svh,py,json,mk}
+      - designs/*/_baseline/*
+      - designs/**/Makefile
   # build rules shared by all designs (the base shell, platform/marble_zest/llrf_shell.sv, is in rtl_src)
   designs_shared: &designs_shared
-    - designs/rules.mk
+    compare_to: $COMPARE_BASE
+    paths:
+      - designs/rules.mk
   marble_bsp: &marble_bsp
-    - platform/marble_zest/bsp/**/*.{v,sv,vh,json,mk,py,xdc}
-    - platform/marble_zest/bsp/**/Makefile
+    compare_to: $COMPARE_BASE
+    paths:
+      - platform/marble_zest/bsp/**/*.{v,sv,vh,json,mk,py,xdc}
+      - platform/marble_zest/bsp/**/Makefile
   soc_common: &soc_common
-    - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
-    - platform/marble_zest/soc/**/Makefile
+    compare_to: $COMPARE_BASE
+    paths:
+      - platform/marble_zest/soc/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,txt}
+      - platform/marble_zest/soc/**/Makefile
   # the whole Marble+Zest platform (its bsp/ and soc/ included; not tests/,
   # the shell testbenches' files, in rtl_tb)
   platform: &platform
-    - platform/marble_zest/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
-    - platform/marble_zest/{bsp,soc,hw,lint,synth,topsim}/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
+    compare_to: $COMPARE_BASE
+    paths:
+      - platform/marble_zest/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
+      - platform/marble_zest/{bsp,soc,hw,lint,synth,topsim}/**/*.{v,vh,sv,xdc,tcl,mk,cfg,csv,json,py,c,cpp,txt}
   # one design's firmware and bitstream sources (matrix variable TARGET)
   target_rtl: &target_rtl
-    - designs/$TARGET/*.{v,sv,vh,svh,py}
-    - designs/$TARGET/Makefile
-    - designs/$TARGET/interlock/**/*.{v,vh,json,mk,py}
-    - designs/$TARGET/interlock/Makefile
-    - designs/$TARGET/marble/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,tcl,cfg,csv,json,txt}
-    - designs/$TARGET/marble/**/Makefile
+    compare_to: $COMPARE_BASE
+    paths:
+      - designs/$TARGET/*.{v,sv,vh,svh,py}
+      - designs/$TARGET/Makefile
+      - designs/$TARGET/interlock/**/*.{v,vh,json,mk,py}
+      - designs/$TARGET/interlock/Makefile
+      - designs/$TARGET/marble/**/*.{v,vh,sv,c,h,S,lds,mk,py,toml,xdc,tcl,cfg,csv,json,txt}
+      - designs/$TARGET/marble/**/Makefile
   # one design's shell, register map and testbench (matrix variable TARGET)
   target_tests: &target_tests
-    - designs/$TARGET/**/*.{v,sv,vh,svh,py,json,mk}
-    - designs/$TARGET/**/Makefile
+    compare_to: $COMPARE_BASE
+    paths:
+      - designs/$TARGET/**/*.{v,sv,vh,svh,py,json,mk}
+      - designs/$TARGET/**/Makefile
   # the SoC jobs build with the default DESIGN, uspas
   soc_uspas: &soc_uspas
-    - designs/uspas/*.{v,sv,vh,svh,py}
-    - designs/uspas/Makefile
-    - designs/uspas/marble/soc/**/*.{c,h,mk,py,toml}
+    compare_to: $COMPARE_BASE
+    paths:
+      - designs/uspas/*.{v,sv,vh,svh,py}
+      - designs/uspas/Makefile
+      - designs/uspas/marble/soc/**/*.{c,h,mk,py,toml}
 
 .rules:
   soc: &rules_soc
@@ -165,9 +203,11 @@ lemp_unit_test:
     - changes: *rtl_src
     - changes: *rtl_tb
     - changes:
-        - designs/rules.mk
-        - designs/lemp/**/*.{v,sv,vh,svh,py,json,mk}
-        - designs/lemp/**/Makefile
+        compare_to: $COMPARE_BASE
+        paths:
+          - designs/rules.mk
+          - designs/lemp/**/*.{v,sv,vh,svh,py,json,mk}
+          - designs/lemp/**/Makefile
   script:
     - make -C designs/lemp/tb
 
@@ -178,9 +218,11 @@ llrf_cdc_test:
     - changes: *rtl_src
     - changes: *rtl_tb
     - changes:
-        - designs/rules.mk
-        - designs/uspas/*.{v,sv,vh,svh,py}
-        - designs/uspas/Makefile
+        compare_to: $COMPARE_BASE
+        paths:
+          - designs/rules.mk
+          - designs/uspas/*.{v,sv,vh,svh,py}
+          - designs/uspas/Makefile
   script:
     - make -C platform/marble_zest/tests/llrf_shell_cdc DESIGN=uspas
   artifacts:
@@ -194,7 +236,9 @@ lemp_interlock_test:
     - changes: *common
     - changes: *rtl_src
     - changes:
-        - designs/lemp/interlock/**/*
+        compare_to: $COMPARE_BASE
+        paths:
+          - designs/lemp/interlock/**/*
   script:
     - make -C designs/lemp/interlock
 
@@ -293,14 +337,23 @@ soc_system_top_test:
     - cd platform/marble_zest/soc/top_sim
     - make
 
+# the SoC alone (system_top.sv, no DSP), for testing the soft core on a board:
+# started by hand, as every design's bitstream contains the SoC
 soc_synthesis:
   stage: synthesis
-  rules: *rules_soc
+  rules:  # as .rules soc, by hand; allow_failure: does not hold up the pipeline
+    - {changes: *common, when: manual, allow_failure: true}
+    - {changes: *rtl_src, when: manual, allow_failure: true}
+    - {changes: *designs_shared, when: manual, allow_failure: true}
+    - {changes: *marble_bsp, when: manual, allow_failure: true}
+    - {changes: *soc_common, when: manual, allow_failure: true}
+    - {changes: *soc_uspas, when: manual, allow_failure: true}
   script:
     - cd platform/marble_zest/soc/synth
     - make
   artifacts:
     name: "$CI_JOB_NAME-$CI_COMMIT_REF_NAME"
+    when: always  # the reports of a build that misses timing
     expire_in: 2 days
     paths:
       - platform/marble_zest/soc/synth/*.bit
@@ -315,6 +368,7 @@ llrf_synthesis:
     - make -C designs/${TARGET}/marble cdc_check
   artifacts:
     name: "$CI_JOB_NAME-$CI_COMMIT_REF_NAME"
+    when: always  # the reports of a build that misses timing or the CDC check
     expire_in: 4 weeks
     paths:
       - designs/${TARGET}/marble/*.bit
