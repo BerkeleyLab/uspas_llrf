@@ -209,13 +209,23 @@ class LLRFApp(LEEPDevice):
                   amp_setp_adc=2e4, phs_setp_deg=0,
                   kp_amp=1000, ki_amp=100,
                   kp_phs=1000, ki_phs=100):
+        """Write a loop's setpoints and gains; amp_setp_adc in counts at the
+        ADC with close_loop, else at the DAC. close_loop=True prepares an open
+        loop for closing: its PI is enabled and held in reset, so the drive is
+        zero (plus feed-forward) until close_loop() releases it; the
+        closed-loop setpoint must not act in open loop. A loop that is closed
+        already stays closed, without interruption."""
+        prepare = []
         if close_loop:
+            enables = self.reg_read([f'{loop}_amp_enable', f'{loop}_phs_enable'])
+            if not all(enables):
+                prepare = [(f'{loop}_{x}', True) for x in ('amp_reset', 'phs_reset', 'amp_enable', 'phs_enable')]
             amp_setp, phs_setp = self.model.calc_close_loop_setp(
                 amp_setp_adc, phs_setp_deg)
         else:
             amp_setp, phs_setp = self.model.calc_open_loop_setp(
                 amp_setp_adc, phs_setp_deg)
-        self.reg_write([
+        self.reg_write(prepare + [
             (f'{loop}_amp_setpoint', amp_setp),
             (f'{loop}_phs_setpoint', phs_setp),
             (f'{loop}_Kp_amp', kp_amp),
@@ -225,30 +235,47 @@ class LLRFApp(LEEPDevice):
         ])
 
     def close_loop(self, loop='loop0', amp_setp_adc=None, phs_setp_deg=None):
-        """Close the loop. With amp_setp_adc (and phs_setp_deg), the
-        setpoints are written in closed-loop units in the same exchange, so
-        the field target in ADC counts is kept."""
-        self.reg_write(self._setpoint_writes(loop, amp_setp_adc, phs_setp_deg, True) + [
+        """Close the loop. With amp_setp_adc (and phs_setp_deg), the setpoints
+        are written in closed-loop units (counts at the ADC).
+        They change while the PI is enabled and held in reset, when the drive
+        is zero plus feed-forward: written with the loop still open, the
+        closed-loop value would drive the DAC (USPAS: 4.4 times too high).
+        The loop always closes from zero drive."""
+        self.reg_write([
             (f'{loop}_amp_reset', True),
             (f'{loop}_phs_reset', True),
             (f'{loop}_amp_enable', True),
             (f'{loop}_phs_enable', True),
+        ] + self._setpoint_writes(loop, amp_setp_adc, phs_setp_deg, True) + [
             (f'{loop}_amp_reset', False),
             (f'{loop}_phs_reset', False),
         ])
 
     def open_loop(self, loop='loop0', amp_setp_adc=None, phs_setp_deg=None):
-        """Open the loop. With amp_setp_adc (and phs_setp_deg), the
-        setpoints are written in open-loop units in the same exchange."""
+        """Open the loop. With amp_setp_adc (and phs_setp_deg), the setpoints are
+        written in open-loop units (counts at the DAC), while the
+        PI is held in reset as in close_loop(). The amplitude modulation
+        (table and sinusoid) is switched off: it adds to the setpoint
+        register, so what was set for the closed loop is too large in open
+        loop. The phase loop opens first, so the drive returns at the
+        setpoint's phase."""
         self.reg_write([
-            (f'{loop}_amp_enable', False),
+            (f'{loop}_amp_reset', True),
+            (f'{loop}_phs_reset', True),
+        ] + self._setpoint_writes(loop, amp_setp_adc, phs_setp_deg, False) + [
+            (f'{loop}_amp_mod_enable', False),
+            (f'{loop}_amp_sin_enable', False),
             (f'{loop}_phs_enable', False),
-        ] + self._setpoint_writes(loop, amp_setp_adc, phs_setp_deg, False))
+            (f'{loop}_amp_enable', False),
+            (f'{loop}_amp_reset', False),
+            (f'{loop}_phs_reset', False),
+        ])
 
     def _setpoint_writes(self, loop, amp_setp_adc, phs_setp_deg, closed):
-        """Register writes of a loop's setpoints given in ADC counts and
-        degrees, in closed-loop (measured amplitude, x |rx gain|) or
-        open-loop (drive amplitude, / |tx gain|) units, as init_loop()."""
+        """Register writes of a loop's setpoints, as init_loop(): the
+        amplitude in counts at the ADC (closed loop: measured amplitude,
+        x |rx gain|) or at the DAC (open loop: drive amplitude, / |tx gain|),
+        the phase in degrees."""
         calc = self.model.calc_close_loop_setp if closed else self.model.calc_open_loop_setp
         amp, phs = calc(amp_setp_adc or 0, phs_setp_deg or 0)
         writes = []
@@ -264,14 +291,17 @@ class LLRFApp(LEEPDevice):
         return bool(self.read_reg(f'{loop}_amp_enable'))
 
     def set_loop_setpoint(self, loop='loop0', amp_setp_adc=None, phs_setp_deg=None):
-        """Write a loop's setpoints in ADC counts and degrees, converted for
-        its current state (open or closed amplitude loop)."""
-        self.reg_write(self._setpoint_writes(
-            loop, amp_setp_adc, phs_setp_deg, self.loop_closed(loop)))
+        """Write a loop's setpoints, converted for its current state: the
+        amplitude in counts at the ADC if the amplitude loop is closed, at the
+        DAC if it is open; the phase in degrees. Returns whether it is closed."""
+        closed = self.loop_closed(loop)
+        self.reg_write(self._setpoint_writes(loop, amp_setp_adc, phs_setp_deg, closed))
+        return closed
 
     def get_loop_setpoint(self, loop='loop0'):
-        """A loop's setpoints in ADC counts and degrees, and whether its
-        amplitude loop is closed."""
+        """A loop's setpoints (the amplitude in counts at the ADC if closed, at
+        the DAC if open; the phase in degrees), and whether its amplitude loop
+        is closed."""
         closed = self.loop_closed(loop)
         amp, phs = self.reg_read([f'{loop}_amp_setpoint', f'{loop}_phs_setpoint'])
         gain = abs(self.model.rx.gain) if closed else 1 / abs(self.model.tx.gain)

@@ -263,8 +263,8 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
     app = dash.Dash(__name__,
                     title=f"LLRF Live - {llrf_app.app_name} @ {dev_addr}")
 
-    # Loop setpoints in calibrated units (ADC counts, degrees), as
-    # LLRFApp.init_loop() takes them, read back for the loop's state
+    # Loop setpoints in calibrated units (counts at the ADC if closed, at the
+    # DAC if open; degrees), read back for the loop's state
     setp_init = {}
     for n in range(2):
         try:
@@ -535,7 +535,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                     ]),
                                     html.Div(),
                                     html.Div([
-                                        html.Label("Amp Setpoint [ADC cnt]:",
+                                        html.Label("Amp Setpoint [cnt at DAC, closed: at ADC]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop0-amp-setp',
@@ -711,7 +711,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                     ]),
                                     html.Div(),
                                     html.Div([
-                                        html.Label("Amp Setpoint [ADC cnt]:",
+                                        html.Label("Amp Setpoint [cnt at DAC, closed: at ADC]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-amp-setp',
@@ -1561,8 +1561,8 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         trig_id = prop_id.split('.')[0]
 
         try:
-            # the setpoints follow the loop's state: rewritten in the new
-            # state's units with the open/close, so the ADC-count target holds
+            # opening or closing keeps the numbers and rewrites the setpoints
+            # for the new state: counts at the DAC (open) or the ADC (closed)
             if trig_id == 'loop0-open-btn':
                 llrf_app.open_loop('loop0', amp_setp, phs_setp)
                 return f"Loop0 OPENED at {time.strftime('%H:%M:%S')}"
@@ -1570,9 +1570,10 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                 llrf_app.close_loop('loop0', amp_setp, phs_setp)
                 return f"Loop0 CLOSED at {time.strftime('%H:%M:%S')}"
             elif trig_id == 'loop0-amp-setp' and amp_setp is not None:
-                llrf_app.set_loop_setpoint('loop0', amp_setp_adc=amp_setp)
+                side = 'ADC' if llrf_app.set_loop_setpoint('loop0', amp_setp_adc=amp_setp) else 'DAC'
                 raw = llrf_app.read_reg('loop0_amp_setpoint')
-                return f"Wrote loop0 amplitude setpoint {amp_setp} ADC cnt (register {raw}) at {time.strftime('%H:%M:%S')}"
+                return (f"Wrote loop0 amplitude setpoint {amp_setp} cnt at the {side} (register {raw}) "
+                        f"at {time.strftime('%H:%M:%S')}")
             elif trig_id == 'loop0-phs-setp' and phs_setp is not None:
                 llrf_app.set_loop_setpoint('loop0', phs_setp_deg=phs_setp)
                 raw = llrf_app.read_reg('loop0_phs_setpoint')
@@ -1636,8 +1637,8 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         trig_id = prop_id.split('.')[0]
 
         try:
-            # the setpoints follow the loop's state: rewritten in the new
-            # state's units with the open/close, so the ADC-count target holds
+            # opening or closing keeps the numbers and rewrites the setpoints
+            # for the new state: counts at the DAC (open) or the ADC (closed)
             if trig_id == 'loop1-open-btn':
                 llrf_app.open_loop('loop1', amp_setp, phs_setp)
                 return f"Loop1 OPENED at {time.strftime('%H:%M:%S')}"
@@ -1645,9 +1646,10 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                 llrf_app.close_loop('loop1', amp_setp, phs_setp)
                 return f"Loop1 CLOSED at {time.strftime('%H:%M:%S')}"
             elif trig_id == 'loop1-amp-setp' and amp_setp is not None:
-                llrf_app.set_loop_setpoint('loop1', amp_setp_adc=amp_setp)
+                side = 'ADC' if llrf_app.set_loop_setpoint('loop1', amp_setp_adc=amp_setp) else 'DAC'
                 raw = llrf_app.read_reg('loop1_amp_setpoint')
-                return f"Wrote loop1 amplitude setpoint {amp_setp} ADC cnt (register {raw}) at {time.strftime('%H:%M:%S')}"
+                return (f"Wrote loop1 amplitude setpoint {amp_setp} cnt at the {side} (register {raw}) "
+                        f"at {time.strftime('%H:%M:%S')}")
             elif trig_id == 'loop1-phs-setp' and phs_setp is not None:
                 llrf_app.set_loop_setpoint('loop1', phs_setp_deg=phs_setp)
                 raw = llrf_app.read_reg('loop1_phs_setpoint')

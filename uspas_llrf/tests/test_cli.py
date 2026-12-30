@@ -155,6 +155,71 @@ def test_loop_matches_app(board, capsys, closed):
     assert rows['phase setpoint [deg]'] == pytest.approx(phs) and rows['phs_setpoint (register)'] == -1000
 
 
+@pytest.mark.parametrize('loop', ['loop0', 'loop1'])
+@pytest.mark.parametrize('close', [False, True])
+def test_setpoint_changes_in_reset(board, loop, close):
+    """Closing or opening a loop: its setpoints change only while the PI is
+    enabled and in reset (drive zero), so neither value acts in the other
+    state; the phase loop opens before the amplitude loop. Opening switches
+    the amplitude modulation off, also in reset; closing leaves it."""
+    app = LLRFApp(f'{IP}:803', conf=board.design.upper(), wait=0, assert_system_bist=False)
+    names = {info['base_addr']: name for name, info in board.regmap.items()}
+    state = {f'{loop}_{x}': int(not close) for x in ('amp_enable', 'phs_enable')}
+    state.update({f'{loop}_{x}': 0 for x in ('amp_reset', 'phs_reset')})
+    mod = {f'{loop}_{x}': 1 for x in ('amp_mod_enable', 'phs_mod_enable', 'amp_sin_enable', 'phs_sin_enable')}
+    board.set(**state, **mod)
+    board.writes.clear()
+    (app.close_loop if close else app.open_loop)(loop, 3000, 45)
+    seen = []
+    for addr, val in board.writes:
+        name = names[addr]
+        seen.append(name)
+        board.mem[addr] = int(val)
+        if name in state:
+            state[name] = int(val)
+        else:
+            assert all(state.values()), (name, state)
+    assert {f'{loop}_amp_setpoint', f'{loop}_phs_setpoint'} < set(seen)
+    assert state == {f'{loop}_amp_enable': close, f'{loop}_phs_enable': close,
+                     f'{loop}_amp_reset': 0, f'{loop}_phs_reset': 0}
+    assert close or seen.index(f'{loop}_phs_enable') < seen.index(f'{loop}_amp_enable')
+    assert {x for x in mod if not app.read_reg(x)} == (
+        set() if close else {f'{loop}_amp_mod_enable', f'{loop}_amp_sin_enable'})
+    amp, phs, closed = app.get_loop_setpoint(loop)
+    assert abs(amp - 3000) < 2 and abs(phs - 45) < 0.01 and closed == close
+
+
+@pytest.mark.parametrize('was_closed', [False, True])
+def test_init_loop_holds_drive(board, was_closed):
+    """init_loop(close_loop=True) on an open loop: enabled and in reset before
+    the closed-loop setpoint is written, until close_loop(); a closed loop is
+    not interrupted; close_loop=False touches neither."""
+    app = LLRFApp(f'{IP}:803', conf=board.design.upper(), wait=0, assert_system_bist=False)
+    names = {info['base_addr']: name for name, info in board.regmap.items()}
+    ctl = [f'loop0_{x}' for x in ('amp_reset', 'phs_reset', 'amp_enable', 'phs_enable')]
+    closed = [0, 0, 1, 1]
+
+    def run(call):
+        board.writes.clear()
+        call()
+        for addr, val in board.writes:
+            board.mem[addr] = int(val)
+        return [names[addr] for addr, _ in board.writes]
+    board.set(**dict(zip(ctl, closed if was_closed else [0] * 4)))
+    order = run(lambda: app.init_loop('loop0', close_loop=True, amp_setp_adc=3000))
+    if was_closed:
+        assert not set(ctl) & set(order)
+    else:
+        assert max(map(order.index, ctl)) < order.index('loop0_amp_setpoint')
+        assert app.reg_read(ctl) == [1, 1, 1, 1]
+    amp, _, is_closed = app.get_loop_setpoint('loop0')
+    assert is_closed and abs(amp - 3000) < 2
+    run(lambda: app.close_loop('loop0'))
+    assert app.reg_read(ctl) == closed
+    run(lambda: app.open_loop('loop0'))
+    assert not set(ctl) & set(run(lambda: app.init_loop('loop0', amp_setp_adc=3000)))
+
+
 def test_timing(board, capsys):
     board.set(evr_ts_valid=1, evr_live_ts_hi=1798500000, evr_live_ts_lo=77, trigger_delay=round(board.f_dsp * 5))
     rows = {r['item']: r['value'] for r in run_json(capsys, 'timing')['timing']}

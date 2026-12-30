@@ -199,6 +199,7 @@ def loop(b):
                'phase loop': 'closed' if r['phs_enable'] else 'open',
                'amplitude reset': words(bit(r['amp_reset']), ON), 'phase reset': words(bit(r['phs_reset']), ON),
                'amplitude setpoint [cnt]': float(r['amp_setpoint']) / gain,
+               'amplitude setpoint is': 'at the ADC' if closed else 'at the DAC',
                'phase setpoint [deg]': float(r['phs_setpoint']) * 360 / (1 << 18),
                'PI hold after pulse start [us]': None if r['pi_hold'] is None else int(r['pi_hold']) / f_dsp}
         for x in ('amp_setpoint', 'phs_setpoint', 'max_amp_setpoint', 'Kp_amp', 'Ki_amp', 'Kp_phs', 'Ki_phs',
@@ -207,7 +208,8 @@ def loop(b):
         for k, v in col.items():
             rows.setdefault(k, []).append(v)
     return [Table('loops', ['item', *[f'loop {n}' for n in range(b.n_dac)]], [[k, *v] for k, v in rows.items()],
-                  ['The amplitude setpoint is the field in ADC counts if the loop is closed, the drive if it is open.'])]
+                  ['The amplitude setpoint is the field, in counts at the ADC, if the loop is closed; the drive, in counts '
+                   'at the DAC, if it is open.'])]
 
 
 def timing(b):
