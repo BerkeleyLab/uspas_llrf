@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 class LLRFApp(LEEPDevice):
     @staticmethod
-    def wait_ready(addr='192.168.19.42:803', timeout=30.0, poll=0.5):
+    def wait_ready(addr='192.168.19.42:803', timeout=30.0, poll=0.5, bist=True):
         """Wait until a freshly configured board serves LEEP, has passed its
         boot self-test and has filled bsp_info_buf (the firmware refreshes it
         at 1 Hz from its main loop). Use after `make system_config`, before
@@ -20,6 +20,8 @@ class LLRFApp(LEEPDevice):
         configured, the first packets wait for ARP, and a ROM read that times
         out leaves LEEPDevice without a register map. LLRFApp() calls it
         (wait=10 s). Returns the seconds waited; raises TimeoutError.
+        bist=False accepts a board that did not pass its self-test, e.g. an
+        ALSU or LEMP board without a timing link.
         """
         t0 = time.monotonic()
         state = 'no LEEP reply'
@@ -28,7 +30,7 @@ class LLRFApp(LEEPDevice):
                 dev = LEEPDevice(addr, timeout=0.5)
                 if dev.regmap is None:
                     state = 'no config ROM'
-                elif not dev.reg_read(['system_bist_pass'])[0]:
+                elif bist and not dev.reg_read(['system_bist_pass'])[0]:
                     state = 'boot self-test not passed'
                 elif not np.any(dev.reg_read(['bsp_info_buf'])[0]):
                     state = 'bsp_info_buf not filled yet'
@@ -56,7 +58,7 @@ class LLRFApp(LEEPDevice):
         # board's MAC (ARP) and outlasts LEEP's single 0.1 s try; wait_ready
         # retries until the board answers. wait=0 skips it.
         if wait:
-            self.wait_ready(addr, timeout=wait)
+            self.wait_ready(addr, timeout=wait, bist=assert_system_bist)
         self.init_rom_addr = 0x04000
         super().__init__(addr, timeout, **kwargs)
 

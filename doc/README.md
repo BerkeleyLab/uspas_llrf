@@ -185,6 +185,8 @@ The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Optio
 | `ullrf_cli loop` | Feedback loops |
 | `ullrf_cli timing` | Trigger source, delays and event receiver |
 | `ullrf_cli bsp` | Board supplies, clocks and temperatures |
+| `ullrf_cli reg dump` | All registers with their values, raw; `reg dump loop0` only those with that text in the name. Arrays: the first 8 entries, `--full` for all |
+| `ullrf_cli reg NAME`, `reg NAME=VALUE` | Read or write a register. Arrays: `NAME+OFFSET`, `NAME:COUNT`, `NAME=V0,V1,...` |
 | `ullrf_cli fpga target --sn 42` | Save the default board; without options, show it and the Marbles on USB |
 | `ullrf_cli fpga program --sn 42 FILE.bit` | Load a bitstream over USB, after asking, then check the board |
 | `ullrf_cli fpga ci_bitfile PIPELINE` | Download a CI pipeline's bitstreams (needs a GitLab token) |
@@ -193,6 +195,7 @@ The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Optio
 | `ullrf_cli util erasynth_micro`, `util dual_evg` | ERASynth Micro clock source, event generator |
 
 - **Status commands only read**, so they are safe beside a running IOC or dashboard, and they also work if the self-test failed. `--json` prints JSON.
+- **`reg` writes at once**, without asking. It refuses unknown names, read-only registers and values that do not fit, before it writes anything.
 - **Which board:** `--sn` or `--ip`, else `$ULLRF_SN` or `$ULLRF_IP`, else the saved default. `fpga program` uses the default only if that board is the only Marble on USB; with several connected, give `--sn`.
 - **Serial numbers** are text: six decimal digits, or a hex string such as `0xF104` on newer Marbles. Leading zeros and case don't matter.
 - **Address:** it is set in the Marble's microcontroller, over its serial console. By convention it is `192.168.19.<serial number>` for a decimal number up to 254, which the tool assumes; for other boards give `--ip`, or save it once with `ullrf_cli fpga target --sn 0xF104 --ip <address>`.

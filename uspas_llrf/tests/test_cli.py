@@ -230,6 +230,77 @@ def test_timing(board, capsys):
     assert (rows['event code'] is None) == (board.design == 'lemp')
 
 
+def test_reg_dump(board, capsys):
+    """Every register, also signed arrays (leep 1.0.3's dump stops there)
+    and those that can only be written."""
+    board.set(loop0_phs_setpoint=-1000, inlk_amp_hi=np.arange(16))
+    board.regmap['wo'] = dict(base_addr=0x900000, addr_width=6, data_width=8, sign='unsigned', access='w')
+    board.regmap['__metadata__'] = {}
+    d = run_json(capsys, 'reg', 'dump')
+    assert set(d) == set(board.regmap) - {'__metadata__'}
+    assert d['loop0_phs_setpoint'] == [-1000] and d['inlk_amp_hi'] == list(range(8)) and d['wo'] is None
+    assert any(i.get('sign') == 'signed' and i['addr_width'] for i in board.regmap.values() if i)
+    cli.run(['reg', 'dump', '--ip', IP])
+    out = capsys.readouterr().out
+    assert '-1000 (0x3fc18)' in out and '0 1 2 3 4 5 6 7 ... (16 entries)' in out and 'write only' in out
+    cli.run(['reg', 'dump', 'INLK_amp', '--full', '--ip', IP])
+    out = capsys.readouterr().out
+    assert '+8: 8 9 10 11 12 13 14 15' in out and 'loop0' not in out
+    assert board.writes == []
+
+
+def test_reg_read_write(board, capsys):
+    exchange, info = board.exchange, board.regmap
+
+    def store(dev, addrs, values=None):  # writes change the memory
+        ret = exchange(dev, addrs, values)
+        board.mem.update({a: int(v) for a, v in zip(addrs, values) if v is not None})
+        return ret
+    board.exchange = store
+    cli.run(['reg', 'loop0_phs_setpoint=-1000', 'inlk_amp_hi+2=0x10,17', 'loop0_phs_setpoint', '--ip', IP])
+    assert board.writes == [(info['loop0_phs_setpoint']['base_addr'], 0xfffffc18),
+                            (info['inlk_amp_hi']['base_addr'] + 2, 16), (info['inlk_amp_hi']['base_addr'] + 3, 17)]
+    out = capsys.readouterr().out
+    assert out.count('loop0_phs_setpoint  -1000 (0x3fc18)') == 2 and '+2: 16 17' in out
+    assert run_json(capsys, 'reg', 'inlk_amp_hi+1:3') == {'inlk_amp_hi+1': [0, 16, 17]}
+    cli.run(['reg', 'loop0_phs_setpoint=0x3ffff', '--ip', IP])  # its bits
+    assert 'loop0_phs_setpoint  -1 (0x3ffff)' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('arg, error', [('dump', 'while reading .* and others'), ('dsp_tag', 'while reading dsp_tag'),
+                                        ('dsp_tag=1', 'while writing dsp_tag .*may or may not')])
+def test_reg_no_answer(board, arg, error):
+    """The board stops answering after the connection."""
+    def exchange(*_):
+        raise TimeoutError('timed out')
+    board.exchange = exchange
+    with pytest.raises(CliError, match=error):
+        cli.run(['reg', arg, '--ip', IP])
+
+
+@pytest.mark.parametrize('arg, error', [
+    ('loop0_phs_setpoin=1', 'similar: loop0_phs_setpoint'), ('phs_setpoint', 'similar: loop0_phs_setpoint'),
+    ('loop0_phs_setpoint=131072', 'outside -131072 to 131071'), ('dsp_tag=-1', 'outside 0 to 255'),
+    ('dsp_tag=1.5', 'not a whole number'), ('dsp_tag=', 'not a whole number'), ('dsp_tag+1=1', 'one entry'),
+    ('inlk_amp_hi+15=1,2', '16 entries'), ('trig_count=1', 'read only'), ('0x11000=1', 'no register'),
+    ('dsp_tag:1=1', 'only for reading'), ('dsp tag=1', 'expected NAME')])
+def test_reg_refuses(board, arg, error):
+    """Nothing is written if any argument is wrong."""
+    with pytest.raises(CliError, match=error):
+        cli.run(['reg', 'dsp_tag=3', arg, '--ip', IP])
+    assert board.writes == []
+
+
+def test_app_without_bist(board):
+    """assert_system_bist=False also connects to a board whose self-test
+    failed, with the default wait."""
+    board.set(system_bist_pass=0, bsp_info_buf=np.ones(4, dtype=int))
+    kw = dict(conf=board.design.upper(), read_only=True, wait=0.1)
+    LLRFApp(f'{IP}:803', assert_system_bist=False, **kw)
+    with pytest.raises(TimeoutError, match='self-test not passed'):
+        LLRFApp(f'{IP}:803', **kw)
+
+
 def test_target(monkeypatch):
     with pytest.raises(CliError, match='no board given'):
         target.resolve()
