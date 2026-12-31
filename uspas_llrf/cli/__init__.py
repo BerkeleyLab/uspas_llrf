@@ -3,9 +3,10 @@
     ullrf_cli fpga target --sn 42                 save the default board
     ullrf_cli fpga program --sn 42 FILE.bit       load a bitstream over USB, then check the board
     ullrf_cli info | rf | inlk | bsp | loop | timing     read a board's status
+    ullrf_cli reg dump | NAME | NAME=VALUE        read and write registers
     ullrf_cli util clock_box --design uspas       set the Zest reference clock
 
-The status commands only read. Heavy imports are inside the commands.
+The status commands only read; reg NAME=VALUE writes. Heavy imports are inside the commands.
 """
 import argparse
 import json
@@ -30,6 +31,18 @@ TOOLS = {
     ('util', 'dual_evg'): ('dual_evg', 'software events and reboot of the event generator'),
 }
 
+REG_HELP = """Read and write the registers of the board's register map, in raw units.
+
+  ullrf_cli reg dump                       all registers with their values
+  ullrf_cli reg dump loop0                 those with loop0 in the name
+  ullrf_cli reg loop0_phs_setpoint         one register, or several
+  ullrf_cli reg loop0_phs_setpoint=-1000   write it, then read it back
+  ullrf_cli reg inlk_amp_hi+2=5000         entry 2 of an array
+  ullrf_cli reg circle_data:16             the first 16 entries
+
+A write acts at once, on the drive and the interlocks too, and nothing asks
+first. Values are decimal, 0x... or 0b..., and must fit the register."""
+
 
 def add_target(p):
     p.add_argument('--sn', help="the board's serial number, e.g. 42")
@@ -46,6 +59,13 @@ def make_parser():
         p.add_argument('--json', action='store_true', help='print JSON')
         if name == 'info':
             p.add_argument('--boot-log', action='store_true', help="also print the CPU's boot log")
+
+    p = top.add_parser('reg', help='read and write registers by name', formatter_class=argparse.RawDescriptionHelpFormatter,
+                       description=REG_HELP)
+    p.add_argument('regs', nargs='+', metavar='NAME[=VALUE]', help="registers, or 'dump' and a text to look for")
+    add_target(p)
+    p.add_argument('--full', action='store_true', help='dump: all entries of the arrays, not only the first ones')
+    p.add_argument('--json', action='store_true', help='print JSON')
 
     fpga = top.add_parser('fpga', help='choose and program a board').add_subparsers(
         dest='sub', required=True, metavar='COMMAND')
@@ -93,6 +113,9 @@ def run(argv):
         args = [t.ip, '--port', str(t.port), '--timeout', str(a.timeout)]
         args += ['--git-id', a.git_id] if a.git_id else []
         return system_test.main(args + (['--console', a.console] if a.console else []))
+    if a.cmd == 'reg':
+        from uspas_llrf.cli import reg
+        return reg.run(t.ip, t.port, a.regs, full=a.full, as_json=a.json)
     from uspas_llrf.cli import status
     board = status.Board(t.ip, t.port)
     tables = status.info(board, a.boot_log) if a.cmd == 'info' else getattr(status, a.cmd)(board)
