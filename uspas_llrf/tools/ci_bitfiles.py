@@ -5,7 +5,7 @@ from GitLab and extracts designs/<design>/marble/*.bit (top/<design>/*.bit
 before plan step 14g) into the checkout you run it in (or --dest), where
 `ullrf_cli fpga program --sn <serial number> <file>` can load them.
 
-    python -m uspas_llrf.tools.ci_bitfiles PIPELINE [--designs lemp uspas] [--dest DIR]
+    ullrf_cli fpga ci_bitfile PIPELINE [--designs lemp uspas] [--dest DIR]
 
 The GitLab token comes from $GITLAB_TOKEN, or from glab's config
 (~/.config/glab-cli/config.yml) for the host. CI artifacts expire
@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -91,16 +92,28 @@ def checkout(start):
     return None
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('pipeline', type=int, help='pipeline ID, e.g. 19610')
-    parser.add_argument('--designs', nargs='*', help='designs to fetch (default: all built)')
+def parse_args(argv=None, prog=None):
+    parser = argparse.ArgumentParser(
+        prog=prog, description=__doc__.split('\n\n')[0],
+        usage='%(prog)s [-h] PIPELINE [--designs DESIGN ...] [--dest DEST] [--host HOST] [--project PROJECT]')
+    # optional for argparse only: --designs may have taken it (below)
+    parser.add_argument('pipeline', metavar='PIPELINE', type=int, nargs='?', help='pipeline ID, e.g. 19610')
+    parser.add_argument('--designs', metavar='DESIGN', nargs='*', help='designs to fetch (default: all built)')
     parser.add_argument('--dest', type=Path,
                         help='repository root to extract into (default: the checkout holding '
                              'the current directory, else the one holding this file)')
-    parser.add_argument('--host', default=HOST)
-    parser.add_argument('--project', default=PROJECT)
+    parser.add_argument('--host', default=HOST, help='GitLab server (%(default)s)')
+    parser.add_argument('--project', default=PROJECT, help='GitLab project (%(default)s)')
     args = parser.parse_args(argv)
+    if args.pipeline is None and args.designs and args.designs[-1].isdecimal():
+        args.pipeline = int(args.designs.pop())  # --designs alsu 19610
+    if args.pipeline is None:
+        parser.error('the following arguments are required: PIPELINE')
+    return args
+
+
+def main(argv=None, prog=None):
+    args = parse_args(argv, prog)
     if args.dest is None:
         args.dest = checkout(Path.cwd()) or checkout(Path(__file__).resolve().parent)
         if args.dest is None:
@@ -108,10 +121,14 @@ def main(argv=None):
 
     token = os.environ.get('GITLAB_TOKEN') or glab_token(args.host)
     if not token:
-        sys.exit(f'No GitLab token: set GITLAB_TOKEN or log in with glab for {args.host}')
+        sys.exit(f'No GitLab token for {args.host}: set GITLAB_TOKEN to an access token with the read_api scope, '
+                 'or log in with glab. An SSH key is only for git.')
     gl = GitLab(args.host, args.project, token)
 
-    jobs = synthesis_jobs(gl.jobs(args.pipeline), args.designs)
+    try:
+        jobs = synthesis_jobs(gl.jobs(args.pipeline), args.designs)
+    except urllib.error.HTTPError as e:
+        sys.exit(f'pipeline {args.pipeline} of {args.project} on {args.host}: {e.code} {e.reason}')
     missing = set(args.designs or []) - set(jobs)
     if missing:
         print(f"no successful llrf_synthesis job in pipeline {args.pipeline} for: {' '.join(sorted(missing))}")

@@ -93,8 +93,8 @@ class ClockBox:
         self._set('p', int(level))
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog='clock_box', description='Read or set a clock_box, the Zest reference clock.',
+def main(argv=None, prog='clock_box'):
+    ap = argparse.ArgumentParser(prog=prog, description='Read or set a clock_box, the Zest reference clock.',
                                  epilog='After changing the clock, program the board again.')
     ap.add_argument('--port', help='serial port (default: the only clock_box connected)')
     g = ap.add_mutually_exclusive_group()

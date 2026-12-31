@@ -102,8 +102,8 @@ class EvgCom:
         self._verify_header(response, packet)
 
 
-def parse_args(argv=None):
-    parser = ArgumentParser(prog="devg", description=__doc__)
+def parse_args(argv=None, prog="devg"):
+    parser = ArgumentParser(prog=prog, description="Send software events to the Dual-EVG, or reboot it.")
     parser.add_argument(
         "-v", "--verbose", action="store_true")
     parser.add_argument(
@@ -119,8 +119,8 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def main(argv=None):
-    args = parse_args(argv)
+def main(argv=None, prog="devg"):
+    args = parse_args(argv, prog)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING,
         format="%(asctime)s [%(levelname)s] %(message)s",

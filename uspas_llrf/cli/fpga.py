@@ -47,7 +47,12 @@ def default_marble():
         t = target.resolve()
     except CliError:
         t = None
-    if t is None or not t.sn:
+    if t and not t.sn:
+        sn = marbles[0] if marbles else 'NUMBER'
+        raise CliError(f'the default board has only an address, {t.ip} (from {t.source}), which does not say which '
+                       f"Marble on USB ({seen}) to program: use --sn, or save both with 'ullrf_cli fpga target "
+                       f"--sn {sn} --ip {t.ip}'")
+    if t is None:
         raise CliError(f'no default serial number: use --sn (Marbles on USB: {seen})')
     if marbles and target.norm_sn(marbles[0]) != target.norm_sn(t.sn):
         raise CliError(f'the Marble on USB is {seen}, not the default board {t.sn} (from {t.source}): '
@@ -126,9 +131,14 @@ def show_target(sn, ip):
                 raise CliError(f'no address follows from serial number {sn}: add --ip')
         path = target.save(sn, ip)
         print(f'saved in {path}')
+    marbles = connected()
     try:
         t = target.resolve()
         print(f'default board: serial number {t.sn or "-"}, address {t.ip or "-"} (from {t.source})')
     except CliError:
+        t = None
         print('no default board')
-    print(f"Marbles on USB: {', '.join(connected()) or 'none'}")
+    print(f"Marbles on USB: {', '.join(marbles) or 'none'}")
+    if t and not t.sn and marbles:
+        sn = marbles[0] if len(marbles) == 1 else 'NUMBER'
+        print(f"'fpga program' needs the serial number too: ullrf_cli fpga target --sn {sn} --ip {t.ip}")

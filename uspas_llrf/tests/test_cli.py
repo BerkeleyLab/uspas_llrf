@@ -12,7 +12,8 @@ from uspas_llrf.app.app import LLRFApp
 from uspas_llrf.app.bsp import MarbleDevInfo
 from uspas_llrf.cli import fpga, status, target
 from uspas_llrf.cli.target import CliError
-from uspas_llrf.tools import clock_box
+from uspas_llrf.tools import ci_bitfiles, clock_box, system_test
+from uspas_llrf.tools.boot_log import BootLog
 
 from .test_design_maps import build_json
 
@@ -321,7 +322,7 @@ def test_program(monkeypatch, bitfile):
     (['000061'], ('42', None), 'not the default board 42'),
     ([], ('42', None), 'on USB'),
     (['000042'], None, 'no default serial number'),
-    (['000042'], (None, '192.168.19.42'), 'no default serial number'),
+    (['000061'], (None, '192.168.18.61'), 'target --sn 000061 --ip 192.168.18.61'),
 ])
 def test_program_default_board(monkeypatch, capsys, bitfile, usb, saved, error):
     """Without --sn: the default board, only if it is the only one on USB."""
@@ -345,6 +346,17 @@ def test_program_default_board(monkeypatch, capsys, bitfile, usb, saved, error):
     assert calls[0][2] == f'adapter serial {usb[0]}'
     assert checks[0][0] == (saved[1] or '192.168.19.42')
     assert f'Marble {usb[0]}, {checks[0][0]}' in capsys.readouterr().out
+
+
+def test_target_address_only(monkeypatch, capsys):
+    """Saving only an address says what 'fpga program' also needs."""
+    monkeypatch.setattr(fpga, 'connected', lambda: ['000061'])
+    hint = 'ullrf_cli fpga target --sn 000061 --ip 192.168.18.61'
+    cli.run(['fpga', 'target', '--ip', '192.168.18.61'])
+    assert hint in capsys.readouterr().out
+    cli.run(hint.split()[1:])
+    out = capsys.readouterr().out
+    assert 'serial number 000061, address 192.168.18.61' in out and 'needs' not in out
 
 
 class FakeSerial:
@@ -379,3 +391,48 @@ def test_clock_box(monkeypatch, capsys):
     assert ser.sets == ['f 458700000', 'p 20']
     with pytest.raises(SystemExit, match='outside'):
         cli.run(['util', 'clock_box', '--port', '/dev/x', '--power', '64'])
+
+
+@pytest.mark.parametrize('cmd', cli.TOOLS, ids=' '.join)
+def test_tool_usage(capsys, cmd):
+    with pytest.raises(SystemExit):
+        cli.run([*cmd, '--help'])
+    assert capsys.readouterr().out.startswith(f"usage: ullrf_cli {' '.join(cmd)} [-h]")
+
+
+@pytest.mark.parametrize('args, designs', [
+    ('19610', None), ('19610 --designs alsu awa', ['alsu', 'awa']), ('--designs alsu awa 19610', ['alsu', 'awa']),
+    ('--designs alsu 19610 --dest /x', ['alsu']), ('--designs alsu --dest /x 19610', ['alsu'])])
+def test_ci_bitfile_args(args, designs):
+    a = ci_bitfiles.parse_args(args.split())
+    assert (a.pipeline, a.designs) == (19610, designs)
+
+
+def test_ci_bitfile_needs_pipeline(capsys):
+    with pytest.raises(SystemExit):
+        ci_bitfiles.parse_args(['--designs', 'alsu'])
+    assert 'required: PIPELINE' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('evr, bist, message', [
+    ('PASS', 1, None), ('FAIL', 0, 'failed at EVR Init (no link'), (None, 0, 'not within 0 s')])
+def test_system_test_self_test(monkeypatch, capsys, evr, bist, message):
+    """A failed boot step ends the wait; without one in the log, the timeout does."""
+    class Dev:
+        codehash = 'a4b7719b' * 5
+
+        def reg_read(self, names):
+            return [bist]
+    log = '==== LLRF Init         ==== : PASS.\n' + (f'==== EVR Init          ==== : {evr}.\n' if evr else '')
+    monkeypatch.setattr(system_test, 'ping', lambda ip: True)
+    monkeypatch.setattr(system_test.leep, 'open', lambda addr: Dev())
+    monkeypatch.setattr(system_test, 'read_boot_log', lambda dev: BootLog(log, len(log), len(log), 4096))
+    monkeypatch.setattr(system_test.time, 'sleep', lambda s: pytest.fail('waited after a final result'))
+    args = [IP, '--git-id', 'a4b7719b', '--timeout', '60' if evr else '0']
+    if message is None:
+        system_test.main(args)
+        assert 'system test passed' in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit):
+            system_test.main(args)
+        assert message in capsys.readouterr().out

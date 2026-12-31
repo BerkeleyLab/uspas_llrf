@@ -51,7 +51,7 @@ def make_parser():
         dest='sub', required=True, metavar='COMMAND')
     p = fpga.add_parser('target', help='show or save the default board')
     p.add_argument('--sn', help='serial number to save')
-    p.add_argument('--ip', help='address to save, for a board whose number does not give it')
+    p.add_argument('--ip', help='address to save with the serial number, if it is not 192.168.19.<serial number>')
     p = fpga.add_parser('program', help='load a bitstream over USB, then check the board',
                         description="Load a bitstream into the FPGA over USB (until the next power cycle), then run "
                                     'the system test. The reference clock must be on.')
@@ -79,7 +79,7 @@ def run(argv):
     if tuple(argv[:2]) in TOOLS:
         from importlib import import_module
         module = TOOLS[tuple(argv[:2])][0]
-        return import_module(f'uspas_llrf.tools.{module}').main(argv[2:])
+        return import_module(f'uspas_llrf.tools.{module}').main(argv[2:], prog=' '.join(['ullrf_cli', *argv[:2]]))
     a = make_parser().parse_args(argv)
     if a.cmd == 'fpga':
         from uspas_llrf.cli import fpga
