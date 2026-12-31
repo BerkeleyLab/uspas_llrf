@@ -69,9 +69,9 @@ class EraSynthMicro:
         self.send_command('>GH')
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser()
-    p.add_argument('--port', '-p', default='/dev/ttyACM3')
+def main(argv=None, prog=None):
+    p = argparse.ArgumentParser(prog=prog, description='Read or set an ERASynth Micro.')
+    p.add_argument('--port', '-p', default='/dev/ttyACM3', help='serial port (%(default)s)')
     p.add_argument('--frequency', '-f', help='frequency [Hz]', type=float)
     p.add_argument('--amplitude', '-a', help='amplitude [dBm]', type=float)
     p.add_argument('--read_freq', '-r', help='read freq [Hz]',
