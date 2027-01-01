@@ -5,9 +5,12 @@ dashboard, and they work when the boot self-test failed.
 Each returns a list of Table. A register the board's bitstream does not have
 reads None and is shown as '-'.
 """
+import re
+import subprocess
 import time
 from collections import namedtuple
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 from uspas_llrf_core.regmap import DacDriveSel, InlkFaultMode, WaveTrigSel
@@ -101,11 +104,27 @@ def nco_mhz(step, modulo, f_clk):
     return ((step >> 12) + (step & 0xfff) / (4096 - int(modulo))) / (1 << 20) * f_clk
 
 
+def commit_date(git_id):
+    """When the commit was made (this computer's time zone), from the checkout
+    this package is in; None if that has no such commit, or there is no git.
+    The bitstream holds its git ID but no build time."""
+    if not re.fullmatch('[0-9a-f]{8,40}', git_id):
+        return None
+    cmd = ['git', '-C', str(Path(__file__).parent), 'show', '-s', '--format=%cd',
+           '--date=format-local:%Y-%m-%d %H:%M', git_id + '^{commit}']
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
 def info(b, boot_log=False):
     f_dsp, measured = b.dsp_mhz()
     r = b.regs(*[f'{x}_dds_{y}' for x in ('rx', 'tx') for y in ('phase_step', 'modulo', 'phase_shift')])
+    date = commit_date(b.codehash)
     rows = [['design', b.conf_name],
-            ['git ID', b.codehash],
+            ['git ID', b.codehash + (f', committed {date}' if date else '')],
             ['boot self-test', bist(b)],
             ['DSP clock', f"{f_dsp:.3f} MHz ({'measured' if measured else 'NOT measured, nominal'})"]]
     for x, f_clk in (('rx', f_dsp), ('tx', 2 * f_dsp)):

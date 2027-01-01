@@ -2,6 +2,7 @@
 design's register map, the choice of the board, the .bit file check and the
 clock_box protocol."""
 import json
+import subprocess
 
 import leep.raw
 import numpy as np
@@ -106,6 +107,34 @@ def test_info(board, capsys):
     assert rows['design'] == board.design.upper() and rows['boot self-test'] == 'FAILED'
     assert '(measured)' in rows['DSP clock']
     assert float(rows['RX NCO'].split()[0]) == pytest.approx(step * board.f_dsp, abs=2e-3)
+
+
+def test_commit_date(tmp_path, monkeypatch, capsys):
+    """The commit's date if the checkout has the commit, else only the git ID."""
+    def git(*args):
+        return subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=t', '-c', 'user.email=t@example.com',
+                               '-c', 'commit.gpgsign=false', *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    monkeypatch.setenv('GIT_COMMITTER_DATE', '2027-01-01T08:20:00+0000')
+    monkeypatch.setenv('TZ', 'America/Los_Angeles')
+    monkeypatch.setattr(status, '__file__', str(tmp_path / 'status.py'))
+    git('init')
+    git('commit', '--allow-empty', '-m', 'x')
+    sha = git('rev-parse', 'HEAD')
+    assert status.commit_date(sha) == '2027-01-01 00:20'
+    assert status.commit_date('1234abcd' * 5) is None and status.commit_date('--help') is None
+    with monkeypatch.context() as m:
+        m.setenv('PATH', '')
+        assert status.commit_date(sha) is None  # no git
+
+    b = FakeBoard('uspas')
+    monkeypatch.setattr(leep.raw.LEEPDevice, '_readrom', lambda dev: b.readrom(dev))
+    monkeypatch.setattr(leep.raw.LEEPDevice, '_exchange', lambda dev, a, v=None: b.exchange(dev, a, v))
+    for date, want in ((None, '1234abcd' * 5), ('2027-01-01 00:20', '1234abcd' * 5 + ', committed 2027-01-01 00:20')):
+        monkeypatch.setattr(status, 'commit_date', lambda git_id, date=date: date)
+        rows = {r['item']: r['value'] for r in run_json(capsys, 'info')['info']}
+        assert rows['git ID'] == want
 
 
 def test_inlk(board, capsys):
