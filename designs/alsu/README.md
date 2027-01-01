@@ -69,6 +69,22 @@ flowchart LR
 
 ---
 
+## DAC1: analog phase reference
+
+DAC0 drives the high power amplifier with loop 0. DAC1 gives other devices an analog phase reference at the same frequency, from loop 1: a constant amplitude that follows the phase setpoint and the phase ramp, and stays on when an interlock trips (`drv1_permit_bypass`, 1 at boot).
+
+- **Setup:** leave loop 1 open (`loop1_amp_enable` = `loop1_phs_enable` = 0) and set `loop1_amp_setpoint` to the amplitude wanted. It is 0 at boot, so DAC1 is silent until then.
+- **Phase:** the firmware adds loop 0's phase setpoint and phase ramp table to loop 1 (`loop1_phs_setpoint_sync`, 1 at boot). Write the setpoint and the table to loop 0 only, and leave `loop1_phs_mod_enable` at 0.
+- **Offset:** `loop1_phs_setpoint` is a constant phase added to DAC1, 0 at boot.
+- **Difference from DAC0:** loop 0 is closed, so DAC0 also moves with the feedback's corrections. DAC1 does not, nor with loop 0's sinusoid or feed-forward.
+- **Valid while loop 0's phase loop is closed:** opening or closing it usually comes with another `loop0_phs_setpoint` (drive phase instead of field phase), and DAC1 moves by the difference.
+- **Trip during a ramp:** DAC0 goes off, DAC1 finishes the ramp.
+- **Off:** `soft_drive1_enable` = 0. A failed boot self-test also clears it.
+
+> **Do not select `I1Q1`** (`dac_drive_sel` = 1): it puts loop 1, which ignores the interlocks, on DAC0 and so on the amplifier.
+
+---
+
 ## DSP Configuration & Calibration Factors
 
 ### `dsp_config['ALSU']`
@@ -89,9 +105,11 @@ flowchart LR
     'PRL_ADC_CHAN': 7,              # Phase reference ADC channel
     'LOOP0_ADC_CHAN': 6,            # Feedback ADC channel for Loop 0
     'LOOP1_ADC_CHAN': 6,            # Feedback ADC channel for Loop 1
-    'DAC_DRIVE_SEL': 0,             # 0: I0Q0 mode
+    'DAC_DRIVE_SEL': 2,             # 2: I0I1 mode: DAC0 is loop 0, DAC1 loop 1
     'DRV0_PULSE_MODE': 0,            # CW mode
     'DRV1_PULSE_MODE': 0,
+    'DRV1_PERMIT_BYPASS': 1,        # DAC1 is a phase reference, not interlocked
+    'LOOP1_PHS_SETPOINT_SYNC': 1,   # and follows loop 0's phase setpoint and ramp
     'SLOW_SNAP_CIC': True,          # Slow data snapshot with cic_waves (CW)
     'EVCODE': 5
 }
@@ -160,6 +178,9 @@ flowchart LR
 | `loop0_amp_enable`, `phs_enable` | 1-bit unsigned | RW | Loop 0 PI loop enable flags |
 | `wave_samp_per` | 7-bit unsigned | RW | CIC decimation multiplier (default `1`) |
 | `chan_keep` | 10-bit unsigned | RW | Bitmask of captured channels in circular buffer |
-| `dac_drive_sel` | 2-bit unsigned | RW | DAC multiplexer selection (`0`: I0Q0) |
+| `dac_drive_sel` | 2-bit unsigned | RW | DAC multiplexer selection (`2`: I0I1) |
+| `drv0_permit_bypass`, `drv1_permit_bypass` | 1-bit unsigned | RW | Drive ignores all permits (`0`, `1`) |
+| `loop1_phs_setpoint_sync` | 1-bit unsigned | RW | Loop 1 adds loop 0's phase setpoint and ramp to its own setpoint (`1`) |
+| `inlk_inlk_mode` | 2-bit unsigned [16] | RW | RF power interlock mode per channel (`3`: HiHi, trips at or above the threshold). Set the thresholds before the permit mask |
 | `prl_adc_chan` | 3-bit unsigned | RW | Phase reference channel (`7`) |
 | `loop0_adc_chan`, `loop1_adc_chan` | 3-bit unsigned | RW | Loop 0/1 feedback channel (`6`) |

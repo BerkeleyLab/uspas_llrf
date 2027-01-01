@@ -168,8 +168,9 @@ def inlk(b):
     names = {'rf_pwr_permit_sum': 'RF power interlock', 'arc_permit_sum': 'arc interlock',
              'fast_permit_out': 'fast permit output', 'hpa_permit_out': 'amplifier permit output',
              'drive_permit_in': 'external drive permit', 'slow_permit_in': 'external slow permit',
-             'ext_permit_bypass': 'external permits bypassed', 'drive_permit_out': 'drive permit (result)'}
-    permits = [[text, words(bit(v), YES if n == 'ext_permit_bypass' else ('NO', 'yes')), n]
+             'ext_permit_bypass': 'external permits bypassed', 'drive_permit_out': 'drive permit (result)',
+             **{f'drv{n}_permit_bypass': f'drive {n} ignores all permits' for n in range(b.n_dac)}}
+    permits = [[text, words(bit(v), YES if n.endswith('_bypass') else ('NO', 'yes')), n]
                for (n, v), text in zip(b.regs(*names).items(), names.values())]
     return [Table('RF power interlock', ['channel', 'amplitude [cnt]', 'low [cnt]', 'high [cnt]', 'trips', 'in use',
                                          'now', 'latch', 'first fault', 'fault amp [cnt]', 'fault phase [deg]'], rows, notes),
@@ -192,6 +193,7 @@ def loop(b):
         names = ['adc_chan', 'amp_enable', 'phs_enable', 'amp_reset', 'phs_reset', 'amp_setpoint', 'phs_setpoint',
                  'max_amp_setpoint', 'Kp_amp', 'Ki_amp', 'Kp_phs', 'Ki_phs', 'amp_err', 'phs_err', 'pi_hold']
         r = {k[len(p):]: v for k, v in b.regs(*[p + x for x in names]).items()}
+        sync = n == 1 and bit(b.regs('loop1_phs_setpoint_sync')['loop1_phs_setpoint_sync'])
         closed = bool(r['amp_enable'])
         gain = abs(b.model.rx.gain) if closed else 1 / abs(b.model.tx.gain)
         col = {'input': f"adc{int(r['adc_chan'])}",
@@ -201,6 +203,7 @@ def loop(b):
                'amplitude setpoint [cnt]': float(r['amp_setpoint']) / gain,
                'amplitude setpoint is': 'at the ADC' if closed else 'at the DAC',
                'phase setpoint [deg]': float(r['phs_setpoint']) * 360 / (1 << 18),
+               'phase setpoint is': 'added to loop 0 with its ramp' if sync else 'its own',
                'PI hold after pulse start [us]': None if r['pi_hold'] is None else int(r['pi_hold']) / f_dsp}
         for x in ('amp_setpoint', 'phs_setpoint', 'max_amp_setpoint', 'Kp_amp', 'Ki_amp', 'Kp_phs', 'Ki_phs',
                   'amp_err', 'phs_err'):

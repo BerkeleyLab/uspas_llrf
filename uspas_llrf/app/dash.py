@@ -243,8 +243,11 @@ def format_permit_records(regs, drive_names):
         soft = regs[f'soft_drive{n}_enable'] & 1
         records.append(row('Final', f'soft_drive{n}_enable', soft,
                            f'{name} software enable'))
-        records.append(row('Final', f'RF permit {name}', soft & drive_out,
-                           f'= soft_drive{n}_enable & drive_permit_out'))
+        bypass = regs[f'drv{n}_permit_bypass'] & 1
+        records.append(row('Final', f'drv{n}_permit_bypass', bypass,
+                           f'1 = {name} ignores all permits'))
+        records.append(row('Final', f'RF permit {name}', soft & (drive_out | bypass),
+                           f'= soft_drive{n}_enable & (drive_permit_out | drv{n}_permit_bypass)'))
     return records
 
 
@@ -280,6 +283,13 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             logger.warning(f"Could not read loop{n}_adc_chan: {e}")
             adc_chan_init[n] = None
+    # core 0.2.2: loop 1 can follow loop 0's phase; its own setpoint is then an offset
+    try:
+        sync = 'loop1_phs_setpoint_sync' in llrf_app.regmap and int(llrf_app.read_reg('loop1_phs_setpoint_sync')) & 1
+    except Exception as e:
+        logger.warning(f"Could not read loop1_phs_setpoint_sync: {e}")
+        sync = 0
+    loop1_phs_label = 'Phs Setpoint [deg], added to loop 0:' if sync else 'Phs Setpoint [deg]:'
 
     # Pulse start/length registers count dsp_clk cycles; the UI works in ns.
     # Slider step is one clk period so every position is an exact clk count.
@@ -721,7 +731,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                   style={'width': '90%'})
                                     ]),
                                     html.Div([
-                                        html.Label("Phs Setpoint [deg]:",
+                                        html.Label(loop1_phs_label,
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-phs-setp',
@@ -1308,14 +1318,16 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                              'fontWeight': 'bold'},
                             {'if': {'filter_query':
                                     '{Value} = 0 && '
-                                    '{Permit} != "ext_permit_bypass"',
+                                    '{Permit} != "ext_permit_bypass" && '
+                                    '{Permit} != "drv0_permit_bypass" && '
+                                    '{Permit} != "drv1_permit_bypass"',
                                     'column_id': 'Value'},
                              'backgroundColor': '#fdecea',
                              'color': '#c0392b',
                              'fontWeight': 'bold'},
                             {'if': {'filter_query':
                                     '{Value} = 1 && '
-                                    '{Permit} = "ext_permit_bypass"',
+                                    '{Permit} contains "permit_bypass"',
                                     'column_id': 'Value'},
                              'backgroundColor': '#fff4e5',
                              'color': '#d35400',
