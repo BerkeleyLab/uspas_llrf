@@ -68,6 +68,14 @@ def format_bsp_records(bsp_info):
         'Value': bsp_info.marble_var.get(var_code, f'Unknown ({var_code})')
     })
 
+    x = bsp_info.xadc_values(d['xadc'])
+    records.append({
+        'Category': 'Marble', 'Component': 'FPGA XADC',
+        'Parameter': 'Temperature / VCCINT / VCCAUX / VCCBRAM',
+        'Value': '-' if x is None else (f"{x['temp']:.1f} C | {x['vccint']:.3f} V | "
+                                        f"{x['vccaux']:.3f} V | {x['vccbram']:.3f} V")
+    })
+
     adn = m['adn4600']
     routes = [f"IN {adn['xpt_status'][i]} -> OUT {i}" for i in range(4)]
     records.append({

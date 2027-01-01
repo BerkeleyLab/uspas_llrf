@@ -12,9 +12,9 @@
 #include "localbus.h"
 #include "timer.h"
 #include "llrf_regs_addr.h"
-#include "xadc.h"
+#include "marble.h"
 
-static uint16_t read_xadc_chan(uint8_t xadc_chan);
+extern marble_dev_t marble;
 
 // Modbus-RTU register space (see digital_registers.h)
 uint16_t reg_map[MB_REG_MAP_LEN];
@@ -52,31 +52,13 @@ unsigned int mb_get_reg_map(int id) {
     return (unsigned int)reg_map[id];
 }
 
-static uint16_t read_xadc_chan(uint8_t xadc_chan) {
-    return GET_REG16(BASE_XADC + (xadc_chan<<2)) >> 4;
-}
-
 void regmap_poll(void) {
-  /*
-  static size_t n_frames = 0;
-  // Read XADC channels. For simplicity all fractional numbers
-  uint16_t xadc_data;
-
-  if (n_frames == 0) {
-    // Hand-written updates for special registers
-    xadc_data = read_xadc_chan(XADC_CHAN_TEMP);
-    reg_map[MB_FPGA_TEMP] = xadc_data * 503.95 / 40.96 - 273.15 * 100;  // [0.01 degC]
-    xadc_data = read_xadc_chan(XADC_CHAN_VCCINT);
-    reg_map[MB_FPGA_VCCINT] = xadc_data * 3000 / 4096;     // mV
-    xadc_data = read_xadc_chan(XADC_CHAN_VCCAUX);
-    reg_map[MB_FPGA_VCCAUX] = xadc_data * 3000 / 4096;     // mV
-    xadc_data = read_xadc_chan(XADC_CHAN_VCCBRAM);
-    reg_map[MB_FPGA_VCCBRAM] = xadc_data * 3000 / 4096;     // mV
-    n_frames++;
-  } else {
-    n_frames = (n_frames < 10) ? n_frames+1 : 0;
-  }
-  */
+  // Hand-written updates for the special registers. system.c reads the XADC
+  // into marble.xadc once per second.
+  reg_map[MB_FPGA_TEMP] = (uint16_t)marble.xadc.temp_cC;   // signed, 0.01 degC
+  reg_map[MB_FPGA_VCCINT] = marble.xadc.vccint_mV;
+  reg_map[MB_FPGA_VCCAUX] = marble.xadc.vccaux_mV;
+  reg_map[MB_FPGA_VCCBRAM] = marble.xadc.vccbram_mV;
   /* Auto-update normal registers */
   mb_autogen_reg_update();
   return;
