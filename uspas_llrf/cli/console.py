@@ -6,21 +6,19 @@ written to console_in to the CPU's UART. Both counts are never reset, so
 several hosts can watch, and a packet that the network repeats is not typed
 twice. The USB port works with every bitstream.
 
-The console's commands are single keys; '?' lists them. Neither way resets
-the CPU, also not on leaving.
+The console's commands are single characters; '?' lists them. The firmware
+runs one as soon as it arrives, so the terminal here sends it only on Enter.
+Neither way resets the CPU, also not on leaving.
 """
 import codecs
 import os
 import select
 import sys
-import termios
 import time
-import tty
 
 from uspas_llrf.cli import target
 from uspas_llrf.cli.target import CliError
 
-QUIT = 0x1d    # Ctrl+]
 REBOOT = 0x14  # Ctrl+T: the firmware resets the CPU, which switches the drive off
 POLL = 0.05    # seconds between two reads
 MASK = 0xffffffff
@@ -164,53 +162,64 @@ class Screen:
 
     def __init__(self):
         self.decode = codecs.getincrementaldecoder('utf-8')('replace').decode
+        self.newline = True  # the cursor is at the start of a line
 
     def __call__(self, data):
-        sys.stdout.write(self.decode(data).replace('\r\n', '\n'))
-        sys.stdout.flush()
+        if text := self.decode(data).replace('\r\n', '\n'):
+            sys.stdout.write(text)
+            sys.stdout.flush()
+            self.newline = text.endswith('\n')
 
 
-def send(con, keys, quiet=1.5, timeout=15.0):
-    """Send the keys one by one; print until each reply has gone quiet. The
-    firmware looks at the keys between its status updates, of up to a second."""
-    show = Screen()
+def send(con, keys, show, start=3.0, quiet=1.5, timeout=15.0):
+    """Send the keys one by one, and print until each reply has gone quiet.
+    start: seconds to wait for its first byte, as the firmware looks at the
+    keys between its status updates, of up to a second. False: no reply to
+    the last key."""
+    got = False
     for key in keys.encode():
         con.write(bytes([key]))
+        got = False
         t_end = time.monotonic() + timeout
-        t_quiet = time.monotonic() + 2 * quiet
+        t_quiet = time.monotonic() + start
         while time.monotonic() < min(t_end, t_quiet):
             data = con.read()
             if data:
                 show(data)
+                got = True
                 t_quiet = time.monotonic() + quiet
             time.sleep(POLL)
+    return got
 
 
 def interact(con):
-    """Keys to the board and its output to the screen, until Ctrl+] or Ctrl+C.
-    The firmware echoes only the keys it does not know, and may take a second
-    to answer, so each key is shown here as it goes out, on a line '> key'."""
+    """A prompt for one command at a time, until 'exit', Ctrl+D or Ctrl+C.
+    Output that comes without a command is printed too."""
     fd, show = sys.stdin.fileno(), Screen()
-    saved = termios.tcgetattr(fd)
+
+    def prompt():
+        show(b'> ' if show.newline else b'\n> ')
+
     try:
-        tty.setcbreak(fd)
+        prompt()
         while True:
-            data = con.read()
-            if data:
-                show(data)
-            if select.select([fd], [], [], POLL)[0]:
-                keys = os.read(fd, 256)
-                done = not keys or QUIT in keys
-                if keys := keys.split(bytes([QUIT]))[0].replace(bytes([REBOOT]), b''):
-                    con.write(keys)
-                    if shown := ''.join(c for c in keys.decode(errors='replace') if c.isprintable()).strip():
-                        show(f'\n> {shown}\n'.encode())
-                if done:
-                    return
+            if data := con.read():
+                show(b'\n' + data)
+                prompt()
+            if not select.select([fd], [], [], POLL)[0]:
+                continue
+            line = os.read(fd, 256)  # the terminal hands over whole lines
+            cmd = line.decode(errors='replace').strip()
+            if not line or cmd in ('exit', 'quit'):
+                return
+            show.newline = line.endswith(b'\n')  # the terminal echoed it
+            if len(cmd) > 1 or not cmd.isascii() or not cmd.isprintable():
+                show(b"a command is one character; '?' lists them, 'exit' leaves\n")
+            elif cmd and not send(con, cmd, show, quiet=0.5):
+                show(b'(no answer)\n')
+            prompt()
     except KeyboardInterrupt:
         return
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
 
 
 def run(sn, ip, port, via=None, keys=None):
@@ -221,10 +230,10 @@ def run(sn, ip, port, via=None, keys=None):
         raise CliError('Ctrl+T resets the CPU, and is not sent')
     con, how = connect(t, via)
     try:
-        print(f'console over {how}' + ('' if keys is not None else "; '?' lists the commands, Ctrl+] leaves"),
+        print(f'console over {how}' + ('' if keys is not None else "; '?' lists the commands, 'exit' or Ctrl+D leaves"),
               file=sys.stderr)
         if keys is not None:
-            send(con, keys)
+            send(con, keys, Screen())
         else:
             interact(con)
             print(file=sys.stderr)

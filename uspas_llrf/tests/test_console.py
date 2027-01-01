@@ -135,22 +135,31 @@ def test_send(monkeypatch, capsys):
         cli.run(['console', '--ip', '192.0.2.37', '--send', '\x14'])
 
 
-def test_terminal(monkeypatch, capsys):
-    """Keys go out as typed and are shown, Ctrl+T is not sent, Ctrl+] leaves and restores the terminal."""
+@pytest.mark.parametrize('leave', [b'exit\n', b'\x04'])
+def test_terminal(monkeypatch, capsys, leave):
+    """A command goes out on Enter, one at a time; words and Ctrl+T do not."""
     master, slave = pty.openpty()
-    dev = Dev()
+    dev = Dev(reply=lambda k: b'' if k == ord('n') else b'<%c>' % k)
     monkeypatch.setattr(reg, 'connect', lambda ip, port: dev)
+    send = console.send
+    monkeypatch.setattr(console, 'send', lambda *a, **k: send(*a, **{**k, 'start': 0.3, 'quiet': 0.1}))
     with os.fdopen(slave) as stdin:
         monkeypatch.setattr(console.sys, 'stdin', stdin)
-        before = console.termios.tcgetattr(stdin)
         run = threading.Thread(target=cli.run, args=(['console', '--ip', '192.0.2.37'],))
         run.start()
-        time.sleep(0.5)
-        os.write(master, b'?\x14')
+        os.write(master, b'?')
         time.sleep(0.3)
-        os.write(master, b'm\x1dz')
+        assert dev.typed == b''
+        for line in (b'\n', b'help\n', b'\x14\n', b'\n', b'n\n', b'm\n'):
+            os.write(master, line)
+            time.sleep(0.5)
+        assert dev.typed == b'?nm'
+        dev.cpu(b'news\n')
+        time.sleep(0.2)
+        os.write(master, leave)
         run.join(5)
-        assert not run.is_alive() and dev.typed == b'?m' and dev.closed
-        assert console.termios.tcgetattr(stdin) == before
+        assert not run.is_alive() and dev.typed == b'?nm' and dev.closed
     os.close(master)
-    assert '\n> ?\n<?>' in capsys.readouterr().out
+    out = capsys.readouterr().out
+    word = "a command is one character; '?' lists them, 'exit' leaves\n> "
+    assert out == f'> <?>\n> {word}{word}> (no answer)\n> <m>\n> \nnews\n> '

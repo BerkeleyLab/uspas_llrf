@@ -69,8 +69,8 @@ def make_parser():
     p.add_argument('--json', action='store_true', help='print JSON')
 
     p = top.add_parser('console', help="the CPU's console, over LEEP or the USB cable",
-                       description="The CPU's console. Its commands are single keys: '?' lists them. Ctrl+] or Ctrl+C "
-                                   'leaves; the CPU keeps running.')
+                       description="The CPU's console. Its commands are single characters, sent with Enter: '?' lists "
+                                   "them. 'exit', Ctrl+D or Ctrl+C leaves; the CPU keeps running.")
     add_target(p)
     p.add_argument('--via', choices=('leep', 'uart'), help="default: LEEP if the board's bitstream has it, else USB")
     p.add_argument('--send', metavar='KEYS', help="send these keys, print the replies and leave, e.g. --send '?'")
