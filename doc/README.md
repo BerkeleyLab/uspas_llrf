@@ -179,7 +179,7 @@ The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Optio
 
 | Command | Purpose |
 |---|---|
-| `ullrf_cli info` | Design, git ID, self-test, clock and NCO frequencies; `--boot-log` adds the CPU's boot log |
+| `ullrf_cli info` | Design, git ID and its commit date (if your checkout has that commit), self-test, clock and NCO frequencies; `--boot-log` adds the CPU's boot log |
 | `ullrf_cli rf` | RF amplitudes and phases, CW or pulsed drive |
 | `ullrf_cli inlk` | RF power and arc interlocks, thresholds in ADC counts, permits |
 | `ullrf_cli loop` | Feedback loops |
