@@ -387,7 +387,8 @@ class LLRFApp(LEEPDevice):
         drive_permit_out = (ext_permit_bypass | drive_permit_in &
         slow_permit_in) & rf_pwr_permit_sum & arc_permit_sum &
         hpa_permit_out; drive n is on with soft_driveN_enable &
-        drive_permit_out (see llrf_shell.v).
+        (drive_permit_out | drvN_permit_bypass), see llrf_core.sv. A
+        bitstream before core 0.2.2 has no drvN_permit_bypass: 0.
 
         Returns:
             dict of register name to int
@@ -395,7 +396,9 @@ class LLRFApp(LEEPDevice):
         names = ['drive_permit_in', 'slow_permit_in', 'ext_permit_bypass',
                  'rf_pwr_permit_sum', 'arc_permit_sum', 'hpa_permit_out',
                  'drive_permit_out', 'soft_drive0_enable', 'soft_drive1_enable']
-        return {n: int(v) for n, v in zip(names, self.reg_read(names))}
+        bypass = [f'drv{n}_permit_bypass' for n in range(self.n_dac)]
+        names += [n for n in bypass if n in self.regmap]
+        return dict.fromkeys(bypass, 0) | {n: int(v) for n, v in zip(names, self.reg_read(names))}
 
     def flip_sig_buf(self, ready_reg, mask, timeout=1.0):
         """Flip the signal buffers and wait until every buffer in mask is
