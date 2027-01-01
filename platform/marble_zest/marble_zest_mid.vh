@@ -69,6 +69,7 @@ assign ext_irq = 4'b0;
 wire        dsp_clk;  // the shell's
 wire        boot_log_valid;  // the CPU's UART bytes, to marble_bsp's boot log
 wire [7:0]  boot_log_data;
+wire        console_txd;     // marble_bsp's console bytes from LEEP, to the CPU's UART
 system #(
     .LB_READ_DELAY(LB_READ_DELAY),
     .SYSTEM_HEX_PATH(SOC_IMAGE)  // set by the file that includes this one
@@ -79,7 +80,7 @@ system #(
     .I2C_SDA        (I2C_SDA),
     .I2C_RST        (I2C_RST),
     .uart_tx        (UART_TX),
-    .uart_rx        (UART_RX),
+    .uart_rx        (UART_RX & console_txd),  // both idle high
     .trap           (trap ),
     .lb_req         (m_lb_req),
     .lb_rdata       (m_lb_rdata),
@@ -244,6 +245,7 @@ marble_bsp #(
     .boot_log_reset (rst           ),
     .boot_log_valid (boot_log_valid),
     .boot_log_data  (boot_log_data ),
+    .console_txd    (console_txd   ),
 
     .in_use         (in_use        ),
     .mac_status     (mac_status    )

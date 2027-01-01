@@ -187,6 +187,7 @@ The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Optio
 | `ullrf_cli bsp` | Board supplies, clocks and temperatures |
 | `ullrf_cli reg dump` | All registers with their values, raw; `reg dump loop0` only those with that text in the name. Arrays: the first 8 entries, `--full` for all |
 | `ullrf_cli reg NAME`, `reg NAME=VALUE` | Read or write a register. Arrays: `NAME+OFFSET`, `NAME:COUNT`, `NAME=V0,V1,...` |
+| `ullrf_cli console` | The CPU's console, over LEEP, or over the USB cable if the bitstream is older; `--via leep` or `--via uart` chooses. `?` lists its commands, Ctrl+] leaves. `--send '?'` prints one reply |
 | `ullrf_cli fpga target --sn 42` | Save the default board; without options, show it and the Marbles on USB |
 | `ullrf_cli fpga program --sn 42 FILE.bit` | Load a bitstream over USB, after asking, then check the board |
 | `ullrf_cli fpga ci_bitfile PIPELINE` | Download a CI pipeline's bitstreams (needs a GitLab token) |

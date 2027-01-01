@@ -45,6 +45,17 @@ uint32_t *irq(uint32_t *regs, uint32_t irqs)
     return regs;
 }
 
+// Run the command of the last key, if there is one. last_char is cleared only
+// then, and before the command: a key whose interrupt comes at any other time
+// stays for the next call.
+static void poll_console(void) {
+    char key = last_char;
+    if (key) {
+        last_char = 0;
+        console(key);
+    }
+}
+
 void memcpy_lb_dma(uint32_t base, unsigned char *buffer, size_t len) {
     for (size_t ix=0; ix<len; ix++) {
         write_lb_reg(base + ix, *buffer++);
@@ -110,6 +121,12 @@ int main(void) {
     printf(pass ? "PASS\n":"FAIL\n");
     // topsim (platform/marble_zest/top_rules.mk) reads it over LEEP
     set_llrf_bist_pass(pass);
+#ifdef TOPSIM
+    // the console, which topsim_test.py uses over LEEP
+    while(1) {
+        poll_console();
+    }
+#endif
 #else   // #ifdef SIMULATION
     printf(" _   _ ____  ____   _    ____    _     _     ____  _____ \n");
     printf("| | | / ___||  _ \\ / \\  / ___|  | |   | |   |  _ \\|  ___|\n");
@@ -146,10 +163,7 @@ int main(void) {
     unsigned cnt=0;
 #endif
     while(1) {
-        if (last_char) {
-            console(last_char);
-        }
-        last_char = 0;
+        poll_console();
         design_poll();
 
 #ifdef DESIGN_FAST_MAIN_LOOP
