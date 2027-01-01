@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <stdint.h>
 #include "settings.h"
 #include "irqs.h"
@@ -59,14 +60,23 @@ static uint32_t uptime_ms(void) {
 }
 #endif
 
+// bsp_info_buf, read by uspas_llrf/app/bsp.py (MarbleDevInfo) and the EPICS
+// IOCs at fixed offsets: marble_dev_t without its last member xadc, then
+// zest_status_t, then xadc. Append new data after xadc; do not move these.
+#define BSP_INFO_ZEST  offsetof(marble_dev_t, xadc)
+#define BSP_INFO_XADC  (BSP_INFO_ZEST + sizeof(zest_status_t))
+_Static_assert(BSP_INFO_ZEST == 336, "bsp_info_buf: the zest status moved");
+_Static_assert(BSP_INFO_XADC == 400, "bsp_info_buf: the XADC data moved");
+
 static void update_bsp_status(void) {
     if (marble_init_data.enable_poll_status) {
         get_marble_info(&marble);
-        memcpy_lb_dma(BSP_INFO_BUF, (unsigned char *)&marble, sizeof(marble));
+        memcpy_lb_dma(BSP_INFO_BUF, (unsigned char *)&marble, BSP_INFO_ZEST);
+        memcpy_lb_dma(BSP_INFO_BUF + BSP_INFO_XADC, (unsigned char *)&marble.xadc, sizeof(marble.xadc));
     }
     if (zest_init_data.enable_poll_status) {
         get_zest_status(&zest);
-        memcpy_lb_dma(BSP_INFO_BUF+sizeof(marble), (unsigned char *)&zest, sizeof(zest));
+        memcpy_lb_dma(BSP_INFO_BUF + BSP_INFO_ZEST, (unsigned char *)&zest, sizeof(zest));
     }
 }
 

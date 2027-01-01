@@ -10,9 +10,10 @@ class MarbleDevInfo:
         ('name', 'S4'),
         ('rshunt_mOhm', 'u2'),
         ('current_lsb_uA', 'u2'),
-        # vshunt and power are not used: the firmware's values are wrong
-        # (vshunt 10 times too large, and both overflow 16 bits). See
-        # ina219_values().
+        # vshunt and power are not used: until the firmware that added the
+        # XADC data they were wrong (vshunt 10 times too large, and both
+        # overflowed 16 bits); since then they are in 10 uV and mW. See
+        # ina219_values(), which is right with every bitstream.
         ('vshunt', 'i2'),
         ('vbus', 'u2'),      # mV
         ('power', 'u2'),
@@ -34,8 +35,8 @@ class MarbleDevInfo:
         ('i2c_addr', 'u1'),
         ('page_select', 'u1'),
         ('chan_stat_los', 'u1'),
-        ('temperature', '>i2'),
-        ('XXX', 'V1'),  # XXX 8-7 = 1
+        ('XXX', 'V1'),  # alignment
+        ('temperature', 'i2'),      # C
         ('voltage', 'u2'),          # mV
         ('bias_current', 'u2', 4),  # uA
         ('rx_power', 'u2', 4),      # uW
@@ -103,9 +104,19 @@ class MarbleDevInfo:
         ('ad7794_adcs', 'u4', 6),
     ]
 
+    xadc_dtype = [
+        ('temp', 'i2'),      # 0.01 C
+        ('vccint', 'u2'),    # mV
+        ('vccaux', 'u2'),    # mV
+        ('vccbram', 'u2'),   # mV
+    ]
+
+    # the order of system.c's update_bsp_status(); append only, the EPICS
+    # IOCs read the same offsets
     info_dtype = [
         ('marble_info', marble_info_dtype),
         ('zest_status', zest_status_dtype),
+        ('xadc', xadc_dtype),
     ]
 
     data = None
@@ -134,6 +145,32 @@ class MarbleDevInfo:
         current = float(item['current']) * 1e-6
         return dict(vbus=vbus, current=current, power=abs(vbus * current),
                     vshunt=current * float(item['rshunt_mOhm']) * 1e-3)
+
+    @staticmethod
+    def xadc_values(item):
+        """FPGA die temperature [C] and supplies [V] of the xadc record.
+
+        Returns:
+            dict: temp, vccint, vccaux, vccbram; None if the board's firmware
+            does not report them (older bitstreams, whose bytes read 0)
+        """
+        if item['vccint'] == 0:
+            return None
+        return dict(temp=float(item['temp']) * 1e-2,
+                    **{k: float(item[k]) * 1e-3 for k in ('vccint', 'vccaux', 'vccbram')})
+
+    def format_xadc(self, d):
+        """format the xadc record from decoded data"""
+        v = self.xadc_values(d)
+        if v is None:
+            return 'FPGA XADC:\n  not reported by this bitstream\n'
+        return (
+            f"FPGA XADC:\n"
+            f"  Temperature: {v['temp']:8.1f} C\n"
+            f"  VCCINT     : {v['vccint']:8.3f} V\n"
+            f"  VCCAUX     : {v['vccaux']:8.3f} V\n"
+            f"  VCCBRAM    : {v['vccbram']:8.3f} V\n"
+        )
 
     def format_marble_info(self, d):
         """format marble_info from decoded data
@@ -241,5 +278,6 @@ class MarbleDevInfo:
     def __repr__(self):
         assert self.data is not None
         s = self.format_marble_info(self.data[0]['marble_info'])
+        s += self.format_xadc(self.data[0]['xadc'])
         s += self.format_zest_status(self.data[0]['zest_status'])
         return s
