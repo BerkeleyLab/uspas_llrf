@@ -5,7 +5,8 @@ module marble_bsp #(
     parameter LB_READ_DELAY = 3,
     parameter DEFAULT_ENABLE_RX = 1,
     parameter real DSP_FREQ_MHZ = 119.0,
-    parameter FCNT_WIDTH = 16  // freq_count update rate: 125M / 2**16 = 1.9kHz.
+    parameter FCNT_WIDTH = 16,  // freq_count update rate: 125M / 2**16 = 1.9kHz.
+    parameter [15:0] CONSOLE_PRESCALE = 125000000 / (8 * 115200)  // as UART_INIT (uart.h), for the CPU's baud rate
 ) (
     // GMII (ready for simulation with infrastructure demoed in badger/tests)
     input           gmii_tx_clk,
@@ -59,6 +60,8 @@ module marble_bsp #(
     input           boot_log_reset,
     input           boot_log_valid,
     input  [7:0]    boot_log_data,
+    // console bytes from LEEP to the CPU, as a UART line (idle high)
+    output          console_txd,
 
     // diagnostics
     output          in_use,
@@ -241,6 +244,84 @@ dpram #(
 );
 
 // ---------------------
+// SoC console over LEEP (#45)
+// Output: the last 4k bytes the CPU sent to its UART (console_out_buf, 0x5000 -
+// 0x5fff). Byte n since the FPGA load is at n mod 4096; console_out_count
+// counts them, also through resets of the CPU, and wraps.
+// ---------------------
+localparam CONSOLE_AW = 12;
+reg [31:0] console_out_count = 0;
+always @(posedge lb_clk) if (boot_log_valid) console_out_count <= console_out_count + 1;
+wire [7:0] lb_rdata_console;
+dpram #(
+    .dw(8),
+    .aw(CONSOLE_AW)
+) console_out_buf (
+    .clka   (lb_clk),
+    .addra  (console_out_count[CONSOLE_AW-1:0]),
+    .dina   (boot_log_data),
+    .wena   (boot_log_valid),
+    .douta  (),
+    .clkb   (lb_clk),
+    .addrb  (lb_addr[CONSOLE_AW-1:0]),
+    .doutb  (lb_rdata_console)
+);
+
+// ---------------------
+// Input: a write of {n, byte} to console_in (0x6000) queues the byte if n is
+// the low byte of console_in_count and the FIFO has room, and the count goes
+// up by one. So a packet that the network repeats does nothing, and the host
+// reads from the count which bytes were taken. uart_tx sends them at the
+// CPU's baud rate; marble_zest_mid.vh merges the line with the UART_RX pin.
+// It waits while the CPU is in reset.
+// ---------------------
+localparam CONSOLE_IN_AW = 11;
+reg [31:0] console_in_count = 0;
+reg [CONSOLE_IN_AW:0] console_in_rd = 0;
+wire [CONSOLE_IN_AW:0] console_in_level = console_in_count[CONSOLE_IN_AW:0] - console_in_rd;
+wire console_in_wen = lb_write & (lb_addr == 18'h6000) & (lb_wdata[15:8] == console_in_count[7:0])
+                    & ~console_in_level[CONSOLE_IN_AW];
+always @(posedge lb_clk) if (console_in_wen) console_in_count <= console_in_count + 1;
+wire [7:0] console_in_byte;
+dpram #(
+    .dw(8),
+    .aw(CONSOLE_IN_AW)
+) console_in_fifo (
+    .clka   (lb_clk),
+    .addra  (console_in_count[CONSOLE_IN_AW-1:0]),
+    .dina   (lb_wdata[7:0]),
+    .wena   (console_in_wen),
+    .douta  (),
+    .clkb   (lb_clk),
+    .addrb  (console_in_rd[CONSOLE_IN_AW-1:0]),
+    .doutb  (console_in_byte)
+);
+// uart_tx takes the byte on the clock its busy rises from idle: offer it for
+// one clock, once the memory's output has followed console_in_rd
+wire console_tx_busy;
+reg [1:0] console_tx_wait = 0;
+wire console_tx_idle = ~console_tx_busy & (console_tx_wait == 0);
+reg console_tx_valid = 0;
+always @(posedge lb_clk) begin
+    console_tx_valid <= console_tx_idle & ~console_tx_valid & (console_in_level != 0) & ~boot_log_reset;
+    if (console_tx_valid) begin
+        console_in_rd <= console_in_rd + 1;
+        console_tx_wait <= 2'd3;
+    end else if (console_tx_wait != 0)
+        console_tx_wait <= console_tx_wait - 1;
+end
+uart_tx #(.DATA_WIDTH(8)) console_uart (
+    .clk                (lb_clk),
+    .rst                (1'b0),
+    .input_axis_tdata   (console_in_byte),
+    .input_axis_tvalid  (console_tx_valid),
+    .output_axis_tready (),
+    .txd                (console_txd),
+    .busy               (console_tx_busy),
+    .prescale           (CONSOLE_PRESCALE)
+);
+
+// ---------------------
 // Register file and readback, generated: rw registers with their mirror, the
 // status bank (offset 0x2000) and the readback mux over the windows. The
 // mailbox (0x1000) is read through the unregistered bypass below, so its
@@ -265,9 +346,12 @@ marble_bsp_regs regs (
     .evr_dsp_phsdiff        (evr_dsp_phsdiff),
     .gt_rx_reset_cnt        (gt_rx_reset_cnt),
     .boot_log_count         (boot_log_count),
+    .console_out_count      (console_out_count),
+    .console_in_count       (console_in_count),
     .rd_marble_mbox_buf     (32'h0),
     .rd_bsp_info_buf        ({24'h0, lb_rdata_buf}),
-    .rd_boot_log_buf        ({24'h0, lb_rdata_boot_log})
+    .rd_boot_log_buf        ({24'h0, lb_rdata_boot_log}),
+    .rd_console_out_buf     ({24'h0, lb_rdata_console})
 );
 
 // The mailbox readout from fake_dpram can't be registered again

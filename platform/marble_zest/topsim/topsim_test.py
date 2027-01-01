@@ -17,6 +17,8 @@ Zest, which topsim does not model. Checks, all through the top's decode:
     written and read back by the CPU) and sets system_bist_pass;
   - the CPU's boot log, read from marble_bsp over LEEP, is what the console
     printed: its lines appear in the console, in order;
+  - the console over LEEP: '?' through console_in and the CPU's UART receiver
+    brings the firmware's help with its GIT_REV_ID through console_out_buf;
   - the shell holds the init values: what the CPU wrote through its address
     header (llrf_regs_addr.h) reads back over Ethernet through the ROM's map;
   - distinct values written to every rw register (8 bits or more) of all
@@ -33,7 +35,9 @@ import time
 
 from leep.raw import LEEPDevice
 
+from uspas_llrf.cli.console import LeepConsole
 from uspas_llrf.tools.boot_log import read_boot_log
+from uspas_llrf.tools.marble_console import git_rev_id
 
 TOP_JSON = 'marble_zest_top'
 # the BSP's GT reference clock counter, against the localbus clock
@@ -205,6 +209,17 @@ def main():
         while not (ok := in_order(want, list(sim.lines))) and time.monotonic() < t_end:
             time.sleep(1.0)
         check(ok and len(want) > 0, f'boot log: its {len(want)} lines are the console\'s, in order')
+
+        # the console over LEEP, both ways
+        con = LeepConsole(dev)
+        con.write(b'?')
+        reply, t_end = b'', time.monotonic() + 60
+        while b'x    troubleshoot\n' not in reply and time.monotonic() < t_end:
+            reply += con.read()
+            time.sleep(0.1)
+        reply = reply.decode(errors='replace')
+        check(git_rev_id(reply) == git_id and 'x    troubleshoot' in reply,
+              f'console over LEEP: {len(reply)} bytes of help, GIT_REV_ID {git_rev_id(reply) or 0:#x}')
 
         # the BSP's clock counter (its first gate period has passed by now)
         name, want = BSP_FREQ

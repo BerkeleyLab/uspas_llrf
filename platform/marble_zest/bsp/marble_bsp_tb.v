@@ -110,7 +110,20 @@ end
     // the CPU's UART bytes (system.sv), with the SoC's reset
     reg boot_log_reset=1, boot_log_valid=0;
     reg [7:0] boot_log_data=0;
+    // the console's input line, received as the CPU's UART does (uart_rx.v)
+    localparam [15:0] PRESCALE = 2;  // 16 clocks per bit
+    wire console_txd, con_valid;
+    wire [7:0] con_data;
+    reg [7:0] con_got [0:4095];
+    integer con_n=0;
+    uart_rx #(.DATA_WIDTH(8)) con_rx (
+        .clk(lb_clk), .rst(1'b0), .output_axis_tdata(con_data), .output_axis_tvalid(con_valid),
+        .input_axis_tready(1'b1), .rxd(console_txd), .busy(), .overrun_error(), .frame_error(),
+        .prescale(PRESCALE)
+    );
+    always @(posedge lb_clk) if (con_valid) begin con_got[con_n] <= con_data; con_n <= con_n + 1; end
     marble_bsp #(
+        .CONSOLE_PRESCALE   (PRESCALE),
         .GT_TYPE            ("GT_SIM"),
         .LB_READ_DELAY      (LB_READ_DELAY),
         .FCNT_WIDTH         (FCNT_WIDTH)
@@ -145,12 +158,17 @@ end
 
         .boot_log_reset (boot_log_reset),
         .boot_log_valid (boot_log_valid),
-        .boot_log_data  (boot_log_data)
+        .boot_log_data  (boot_log_data),
+        .console_txd    (console_txd)
     );
 
     localparam [24:0] SPI_MBOX_BASE=24'h41_000;
     localparam [24:0] BOOT_LOG_BUF=24'h44_000;  // gen_regmap.py leaves out the arrays
     localparam BOOT_LOG_N = 4096;
+    localparam [24:0] CONSOLE_OUT_BUF=24'h45_000;
+    localparam CONSOLE_FIFO_N = 2048;
+    integer n0, bad;
+    reg [31:0] out0;
 
     integer ix;
     // the bytes written: ix*7+3 for the first BOOT_LOG_N, then 8'hee
@@ -243,6 +261,50 @@ end
         boot_log_check(BOOT_LOG_COUNT, 1, "boot_log_count");
         boot_log_check(BOOT_LOG_BUF, 8'h33, "boot_log_buf[0]");
 
+        // the console's output: every byte so far, also those the boot log
+        // dropped, across the wrap and the resets (4100 + 5a + 11 22 33)
+        $display("---- Check the console over LEEP ----");
+        out0 = BOOT_LOG_N + 4 + 4;
+        boot_log_check(CONSOLE_OUT_COUNT, out0, "console_out_count");
+        boot_log_check(CONSOLE_OUT_BUF + BOOT_LOG_N - 1, boot_byte(BOOT_LOG_N - 1), "console_out_buf[last]");
+        boot_log_check(CONSOLE_OUT_BUF + 3, 8'hee, "console_out_buf[3]");
+        boot_log_check(CONSOLE_OUT_BUF + 4, 8'h5a, "console_out_buf[4]");
+        boot_log_check(CONSOLE_OUT_BUF + 7, 8'h33, "console_out_buf[7]");
+        boot_log_check(CONSOLE_OUT_BUF + 8, boot_byte(8), "console_out_buf[8]");
+        // the input: in order; a repeated packet and a wrong number do nothing
+        lb_write_task(CONSOLE_IN, 16'h00_3f);
+        lb_write_task(CONSOLE_IN, 16'h01_6d);
+        lb_write_task(CONSOLE_IN, 16'h00_3f);
+        lb_write_task(CONSOLE_IN, 16'h01_6d);
+        lb_write_task(CONSOLE_IN, 16'h07_55);
+        boot_log_check(CONSOLE_IN_COUNT, 2, "console_in_count");
+        repeat (16 * 10 * 4) @(posedge lb_clk);
+        fault = con_n != 2 || con_got[0] != 8'h3f || con_got[1] != 8'h6d;
+        $display("console bytes received: %0d, %h %h, %s", con_n, con_got[0], con_got[1], fault ? "FAIL":" OK");
+        fail |= fault;
+        // held in reset: the FIFO fills, more bytes are refused, and all of
+        // them come out after the reset
+        @(posedge lb_clk) boot_log_reset <= 1;
+        n0 = con_n;
+        for (ix = 0; ix < CONSOLE_FIFO_N + 3; ix = ix + 1) begin
+            test_byte = ix * 5 + 1;
+            lb_write_task(CONSOLE_IN, {16'h0, 8'(ix + 2), test_byte});
+        end
+        boot_log_check(CONSOLE_IN_COUNT, 2 + CONSOLE_FIFO_N, "console_in_count, full");
+        fault = con_n != n0;
+        $display("console line quiet in reset: %s", fault ? "FAIL":" OK");
+        fail |= fault;
+        @(posedge lb_clk) boot_log_reset <= 0;
+        repeat (16 * 11 * CONSOLE_FIFO_N + 1000) @(posedge lb_clk);
+        bad = 0;
+        for (ix = 0; ix < CONSOLE_FIFO_N; ix = ix + 1) begin
+            test_byte = ix * 5 + 1;
+            if (con_got[n0 + ix] !== test_byte) bad = bad + 1;
+        end
+        fault = bad != 0 || con_n != n0 + CONSOLE_FIFO_N;
+        $display("console bytes after the reset: %0d, %0d wrong, %s", con_n - n0, bad, fault ? "FAIL":" OK");
+        fail |= fault;
+
         repeat (100) @ (posedge lb_clk);
         $display("---- Check EVR soft reset logic ----");
         lb_write_task(GT_SOFT_RESET, 1);
@@ -262,6 +324,7 @@ end
             $dumpvars(5, marble_bsp_tb);
         end
         #((3 * BOOT_LOG_N + 8000) * LB_CLK_CYCLE);  // the boot log test: about 2 * BOOT_LOG_N + 1000
+        #((CONSOLE_FIFO_N * (16 * 11 + 20) + 10000) * LB_CLK_CYCLE);  // the console test
         #(LB_CLK_CYCLE * (1 << FCNT_WIDTH));
         $display("Time: %g ns: Simulation timed-out.", $time);
         $display("FAIL");

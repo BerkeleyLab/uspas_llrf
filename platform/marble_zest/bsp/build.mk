@@ -19,8 +19,12 @@ BOARD_V   = $(SERIAL_IO_DIR)/EVG_EVR/evr_gt_wrapper.v $(PROJECTS_DIR)/test_marbl
 # level's merged source list keeps one copy)
 DSP_V     = dpram.v data_xdomain.v flag_xdomain.v freq_count.v freq_gcount.v phase_diff.v phaset.v reg_delay.v reg_tech_cdc.v
 DSP_V    := $(addprefix $(DSP_DIR)/, $(DSP_V))
+# the SoC console's input over LEEP
+DSP_V    += $(PICORV_DIR)/gateware/uart_tx.v
 # only for simulation (spi_flash's SPI engine)
 SIM_V     = $(PICORV_DIR)/gateware/spi_engine.v
+# only for the testbench: the CPU's UART receiver
+TB_V      = $(PICORV_DIR)/gateware/uart_rx.v
 
 BSP_SRC   = $(LOCALBUS_DIR)/localbus_pkg.sv $(MODULE).sv $(GEN_DIR)/$(MODULE)_regs.v $(GEN_V) $(BOARD_V) $(BADGER_V) $(DSP_V)
 
@@ -53,7 +57,7 @@ $(MODULE).f: $(BSP_SRC) $(SIM_V)
 # Its own recipe, so that localbus_pkg.sv comes first: iverilog needs a
 # package before the files that use it (the pattern rule puts the _tb.v first).
 VFLAGS += -I$(GEN_DIR)
-$(TEST_BENCH): $(BSP_SRC) $(TEST_BENCH).v $(SIM_V) $(GEN_DIR)/regmap_$(MODULE).vh
+$(TEST_BENCH): $(BSP_SRC) $(TEST_BENCH).v $(SIM_V) $(TB_V) $(GEN_DIR)/regmap_$(MODULE).vh
 	$(VERILOG_TB)
 
 CLEAN += $(MODULE).json $(MODULE)_init_regs.json

@@ -17,6 +17,11 @@ from regdecl import LB_HI, Block, Reg, RegMap, Status, allocate, check, ext32
 BSP_BASE = 0x40000   # localbus segment 1: lb_addr[21:18] == 1; lb_addr is the 18-bit offset
 
 
+# write-only word decoded in marble_bsp.sv: a byte to the CPU's console in
+# [7:0], the low byte of console_in_count in [15:8]
+CONSOLE_IN = 0x6000
+
+
 def bsp_map():
     """Register map of marble_bsp. Everything is in lb_clk, so one 'lb' domain."""
     # restart_boot_log (written 1 then 0 by the firmware at the start of
@@ -34,12 +39,16 @@ def bsp_map():
               Status('gt_rx_aligned', 32, 0x2005),
               Status('evr_dsp_phsdiff', 13, 0x2006, signed=True),
               Status('gt_rx_reset_cnt', 32, 0x2007),
-              Status('boot_log_count', 32, 0x2008)]  # bytes the CPU sent to its UART since reset
-    # the mailbox, the housekeeping buffer and the boot log (the first 4k
-    # bytes of boot_log_count), wired in marble_bsp.sv
+              Status('boot_log_count', 32, 0x2008),  # bytes the CPU sent to its UART since reset
+              Status('console_out_count', 32, 0x2009),  # the same since the FPGA load; wraps
+              Status('console_in_count', 32, 0x200a)]  # bytes taken from console_in since the FPGA load; wraps
+    # the mailbox, the housekeeping buffer, the boot log (the first 4k
+    # bytes of boot_log_count) and the console's output (the last 4k bytes of
+    # console_out_count), wired in marble_bsp.sv
     blocks = [Block('marble_mbox_buf', 0x1000, 11, 8, 'rd_marble_mbox_buf'),
               Block('bsp_info_buf', 0x3000, 12, 8, 'rd_bsp_info_buf'),
-              Block('boot_log_buf', 0x4000, 12, 8, 'rd_boot_log_buf')]
+              Block('boot_log_buf', 0x4000, 12, 8, 'rd_boot_log_buf'),
+              Block('console_out_buf', 0x5000, 12, 8, 'rd_console_out_buf')]
     check(regs)
     return RegMap(regs, status, blocks, [])
 
@@ -56,6 +65,8 @@ def bsp_json(m):
     for b in m.blocks:
         j[b.name] = {'access': 'r', 'addr_width': b.aw, 'base_addr': BSP_BASE + b.base,
                      'data_width': b.width, 'sign': 'signed' if b.signed else 'unsigned'}
+    j['console_in'] = {'access': 'w', 'addr_width': 0, 'base_addr': BSP_BASE + CONSOLE_IN,
+                       'data_width': 16, 'sign': 'unsigned'}
     return j
 
 

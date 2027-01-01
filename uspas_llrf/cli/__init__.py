@@ -4,6 +4,7 @@
     ullrf_cli fpga program --sn 42 FILE.bit       load a bitstream over USB, then check the board
     ullrf_cli info | rf | inlk | bsp | loop | timing     read a board's status
     ullrf_cli reg dump | NAME | NAME=VALUE        read and write registers
+    ullrf_cli console                             the CPU's console, over LEEP or USB
     ullrf_cli util clock_box --design uspas       set the Zest reference clock
 
 The status commands only read; reg NAME=VALUE writes. Heavy imports are inside the commands.
@@ -67,6 +68,13 @@ def make_parser():
     p.add_argument('--full', action='store_true', help='dump: all entries of the arrays, not only the first ones')
     p.add_argument('--json', action='store_true', help='print JSON')
 
+    p = top.add_parser('console', help="the CPU's console, over LEEP or the USB cable",
+                       description="The CPU's console. Its commands are single keys: '?' lists them. Ctrl+] or Ctrl+C "
+                                   'leaves; the CPU keeps running.')
+    add_target(p)
+    p.add_argument('--via', choices=('leep', 'uart'), help="default: LEEP if the board's bitstream has it, else USB")
+    p.add_argument('--send', metavar='KEYS', help="send these keys, print the replies and leave, e.g. --send '?'")
+
     fpga = top.add_parser('fpga', help='choose and program a board').add_subparsers(
         dest='sub', required=True, metavar='COMMAND')
     p = fpga.add_parser('target', help='show or save the default board')
@@ -106,6 +114,9 @@ def run(argv):
         if a.sub == 'target':
             return fpga.show_target(a.sn, a.ip)
         return fpga.program(a.sn, a.file, ip=a.ip, port=a.port, yes=a.yes, check=not a.no_check)
+    if a.cmd == 'console':
+        from uspas_llrf.cli import console
+        return console.run(a.sn, a.ip, a.port, via=a.via, keys=a.send)
     t = target.resolve_ip(a.sn, a.ip, a.port)
     print(f'board {t.ip}' + (f' (serial number {t.sn})' if t.sn else '') + f', from {t.source}', file=sys.stderr)
     if a.cmd == 'util':

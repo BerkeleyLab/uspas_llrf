@@ -28,7 +28,7 @@ OBJS   += bootloader.o 0x0e0.lds
 # XADC and initializes the shell but not the Marble's I2C devices or the
 # Zest, which topsim does not model
 ifneq ($(TOPSIM),)
-CFLAGS += -DSIMULATION
+CFLAGS += -DSIMULATION -DTOPSIM
 endif
 
 all: $(TARGET)_top.bit
