@@ -173,6 +173,13 @@ python -m uspas_llrf.app.dash --addr 192.168.19.42:803
 
 The address is the board's LEEP address, `192.168.19.<MARBLE_SERIAL>:803`. Options: `--host` and `--port` (default 8050) for the web server, `--debug`, and `--bypass-bist` to skip the boot self-test check. The design configuration comes from the bitstream the board runs.
 
+Several browsers can have the dashboard open at once:
+
+- They share the board and its settings. A page shows the settings as they were when it was loaded, so reload it to see what another page has changed, in particular before opening or closing a loop: that writes the setpoints shown on the page.
+- A fault record is shown on every open page.
+- With triggered waveforms, each record goes to one page first. The others show it at their next refresh, unless a newer one has come.
+- Run only one dashboard program per board, and not together with an EPICS IOC: both take the waveforms from the board.
+
 ### Command line tool
 
 `ullrf_cli` ([uspas_llrf/cli](../uspas_llrf/cli/__init__.py)) shows a board's status, programs it and sets the Zest reference clock. `pip install -e .` installs it; `ullrf_cli COMMAND --help` lists the options.
