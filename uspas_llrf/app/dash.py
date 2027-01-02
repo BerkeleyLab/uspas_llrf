@@ -3,11 +3,21 @@ Interacts with LLRFApp APIs to display live time series waveforms from:
 - get_raw_bufs_df()
 - get_iq_wfms_df()
 - get_cic_wfm_df()
+
+Several browsers may have the dashboard open. They share one connection to the
+board, so the callbacks take turns; each page load shows the board's settings;
+and every page shows each fault record. A page doesn't follow settings changed
+on another page: reload it to see them.
 """
 
-import time
+import functools
 import logging
+import threading
+import time
+from dataclasses import dataclass
+
 import numpy as np
+import pandas as pd
 import dash
 from dash import dcc, html, dash_table, Input, Output, State
 import plotly.graph_objs as go
@@ -16,6 +26,7 @@ from plotly.subplots import make_subplots
 from uspas_llrf.app.app import LLRFApp
 from uspas_llrf.app.board import board_conf
 from uspas_llrf_core.model.llrf_shell import DacDriveSel, WaveTrigSel
+from uspas_llrf_core.model.slow_bridge import SlowData
 
 logger = logging.getLogger(__name__)
 
@@ -259,21 +270,53 @@ def format_permit_records(regs, drive_names):
     return records
 
 
-def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
-    """Create and configure a Plotly Dash application for an LLRFApp instance.
+@dataclass
+class CicRecord:
+    """A circle buffer record taken from the board."""
+    df: pd.DataFrame
+    slow: SlowData | None  # its slow data, None if that read failed
+    slow_err: str
+    time: str
 
-    Args:
-        llrf_app (LLRFApp): Connected LLRFApp hardware device interface.
 
-    Returns:
-        dash.Dash: Configured Dash application.
+class CicRecords:
+    """The circle buffer records, for all pages. The board hands over each
+    record once, so a page that finds no new one, or whose fault record went
+    to another page, shows it from here."""
+
+    def __init__(self, llrf_app):
+        self.llrf_app = llrf_app
+        self.last = None
+        self.fault = None
+        self.n_faults = 0
+
+    def take(self, timeout):
+        """The next record; TimeoutError if none is handed over in time."""
+        df = self.llrf_app.get_cic_wfm_df(timeout=timeout)
+        slow, err = read_slow(self.llrf_app)
+        self.last = CicRecord(df, slow, err, time.strftime('%H:%M:%S'))
+        if slow is not None and slow.fault:
+            self.fault = self.last
+            self.n_faults += 1
+        return self.last
+
+
+def read_slow(llrf_app):
+    """Slow data snapshot of the buffer transferred last.
+
+    Returns (SlowData or None, error message)."""
+    try:
+        return llrf_app.read_slow_data(flip=False), ""
+    except Exception as e:
+        logger.error(f"Error reading slow data: {e}")
+        return None, f"slow data read failed: {e}"
+
+
+def make_layout(llrf_app, dev_addr, n_faults=0):
+    """The page, with the board's present settings.
+
+    n_faults: the fault records taken so far, which this page doesn't show.
     """
-    # LEEPDevice keeps the UDP destination as (host, port)
-    dest = getattr(llrf_app, 'dest', None)
-    dev_addr = f"{dest[0]}:{dest[1]}" if dest else "unknown"
-    app = dash.Dash(__name__,
-                    title=f"LLRF Live - {llrf_app.app_name} @ {dev_addr}")
-
     # Loop setpoints in calibrated units (counts at the ADC if closed, at the
     # DAC if open; degrees), read back for the loop's state
     setp_init = {}
@@ -291,6 +334,14 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             logger.warning(f"Could not read loop{n}_adc_chan: {e}")
             adc_chan_init[n] = None
+    loop_init = {}
+    for n in range(2):
+        try:
+            names = [f'loop{n}_{x}' for x in ('Kp_amp', 'Ki_amp', 'Kp_phs', 'Ki_phs', 'pulse_start', 'pulse_high_len')]
+            loop_init[n] = [int(x) for x in llrf_app.reg_read(names + [f'drv{n}_pulse_mode'])]
+        except Exception as e:
+            logger.warning(f"Could not read loop{n} gains and pulse settings, defaulting: {e}")
+            loop_init[n] = [1000, 100, 1000, 100, 0, 10, 0]
     # core 0.2.2: loop 1 can follow loop 0's phase; its own setpoint is then an offset
     try:
         sync = 'loop1_phs_setpoint_sync' in llrf_app.regmap and int(llrf_app.read_reg('loop1_phs_setpoint_sync')) & 1
@@ -305,9 +356,6 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
     pulse_max_ns = 20000
     pulse_marks = {v: f'{v // 1000} µs' for v in range(0, pulse_max_ns + 1, 5000)}
 
-    def ns_to_clk(ns):
-        return int(round(ns / t_clk_ns))
-
     # Seed the DAC drive radio from hardware so the UI reflects current state
     try:
         dac_drive_sel_init = int(llrf_app.read_reg('dac_drive_sel'))
@@ -317,19 +365,6 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
 
     try:
         cbuf_post_delay_init = int(llrf_app.read_reg('cbuf_post_delay'))
-        # A write while the permit is down lets the stopped post-delay
-        # counter run and fires a late fault record, so only enable the
-        # freeze while drive_permit_out is up.
-        if cbuf_post_delay_init == 0:
-            if int(llrf_app.read_reg('drive_permit_out')):
-                llrf_app.write_reg('cbuf_post_delay', CBUF_POST_DELAY_DEFAULT)
-                cbuf_post_delay_init = CBUF_POST_DELAY_DEFAULT
-                logger.info("cbuf_post_delay was 0 (freeze disabled), "
-                            f"set to {CBUF_POST_DELAY_DEFAULT}")
-            else:
-                logger.warning("cbuf_post_delay is 0 (freeze disabled) and "
-                               "drive_permit_out is 0; clear the permit and "
-                               "set cbuf_post_delay to record faults")
     except Exception as e:
         logger.warning(f"Could not read cbuf_post_delay, defaulting to 0: {e}")
         cbuf_post_delay_init = 0
@@ -347,24 +382,6 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         wave_samp_per_init = 1
     wave_samp_per_max = 127  # 7-bit register
     wave_samp_marks = {v: str(v) for v in (1, 16, 32, 64, 96, 127)}
-
-    def fmt_time_ns(ns):
-        for unit, scale in (('s', 1e9), ('ms', 1e6), ('µs', 1e3)):
-            if ns >= scale:
-                return f"{ns / scale:.3g} {unit}"
-        return f"{ns:.3g} ns"
-
-    def time_scale_text():
-        # CIC sample period and circle buffer span per channel, the
-        # oscilloscope time/div equivalent of wave_samp_per.
-        ts_ns = llrf_app.cic_ts_ns
-        n_samples = llrf_app.cbuf_len // llrf_app.cic_n_chan // 2
-        cic_mon = llrf_app.model.cic_mon
-        return (f"wave_samp_per={cic_mon.wave_samp_per}, "
-                f"cic_wave_shift={cic_mon.wave_shift}, "
-                f"Ts={fmt_time_ns(ts_ns)}, "
-                f"span={fmt_time_ns(ts_ns * n_samples)} "
-                f"({n_samples} samples/chan)")
 
     table_header_style = {
         'backgroundColor': '#34495e',
@@ -386,7 +403,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
             updatemode='mouseup'
         )
 
-    app.layout = html.Div(
+    return html.Div(
         style={
             'fontFamily': 'Arial, sans-serif',
             'margin': '20px',
@@ -502,6 +519,36 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                'gap': '8px'},
                                         children=[
                                             html.Button(
+                                                'Drive On',
+                                                id='loop0-drive-on-btn',
+                                                n_clicks=0,
+                                                style={
+                                                    'backgroundColor': '#2980b9',
+                                                    'color': 'white',
+                                                    'border': 'none',
+                                                    'padding': '4px 10px',
+                                                    'borderRadius': '4px',
+                                                    'cursor': 'pointer',
+                                                    'fontSize': '12px',
+                                                    'fontWeight': 'bold'
+                                                }
+                                            ),
+                                            html.Button(
+                                                'Drive Off',
+                                                id='loop0-drive-off-btn',
+                                                n_clicks=0,
+                                                style={
+                                                    'backgroundColor': '#7f8c8d',
+                                                    'color': 'white',
+                                                    'border': 'none',
+                                                    'padding': '4px 10px',
+                                                    'borderRadius': '4px',
+                                                    'cursor': 'pointer',
+                                                    'fontSize': '12px',
+                                                    'fontWeight': 'bold'
+                                                }
+                                            ),
+                                            html.Button(
                                                 'Open Loop',
                                                 id='loop0-open-btn',
                                                 n_clicks=0,
@@ -578,7 +625,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop0-kp-amp',
                                                   type='number',
-                                                  value=1000,
+                                                  value=loop_init[0][0],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -588,7 +635,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop0-ki-amp',
                                                   type='number',
-                                                  value=100,
+                                                  value=loop_init[0][1],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -598,7 +645,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop0-kp-phs',
                                                   type='number',
-                                                  value=1000,
+                                                  value=loop_init[0][2],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -608,7 +655,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop0-ki-phs',
                                                   type='number',
-                                                  value=100,
+                                                  value=loop_init[0][3],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ])
@@ -631,20 +678,20 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                             id='loop0-pulse-enable',
                                             options=[{'label': ' Enable',
                                                       'value': 'en'}],
-                                            value=[]
+                                            value=['en'] if loop_init[0][6] else []
                                         )
                                     ]),
                                     html.Div([
                                         html.Label("Pulse Start [ns]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
-                                        pulse_slider('loop0-pulse-start', 0)
+                                        pulse_slider('loop0-pulse-start', loop_init[0][4])
                                     ]),
                                     html.Div([
                                         html.Label("Pulse Length [ns]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
-                                        pulse_slider('loop0-pulse-len', 10)
+                                        pulse_slider('loop0-pulse-len', loop_init[0][5])
                                     ])
                                 ]
                             ),
@@ -677,6 +724,36 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                         style={'display': 'flex',
                                                'gap': '8px'},
                                         children=[
+                                            html.Button(
+                                                'Drive On',
+                                                id='loop1-drive-on-btn',
+                                                n_clicks=0,
+                                                style={
+                                                    'backgroundColor': '#2980b9',
+                                                    'color': 'white',
+                                                    'border': 'none',
+                                                    'padding': '4px 10px',
+                                                    'borderRadius': '4px',
+                                                    'cursor': 'pointer',
+                                                    'fontSize': '12px',
+                                                    'fontWeight': 'bold'
+                                                }
+                                            ),
+                                            html.Button(
+                                                'Drive Off',
+                                                id='loop1-drive-off-btn',
+                                                n_clicks=0,
+                                                style={
+                                                    'backgroundColor': '#7f8c8d',
+                                                    'color': 'white',
+                                                    'border': 'none',
+                                                    'padding': '4px 10px',
+                                                    'borderRadius': '4px',
+                                                    'cursor': 'pointer',
+                                                    'fontSize': '12px',
+                                                    'fontWeight': 'bold'
+                                                }
+                                            ),
                                             html.Button(
                                                 'Open Loop',
                                                 id='loop1-open-btn',
@@ -754,7 +831,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-kp-amp',
                                                   type='number',
-                                                  value=1000,
+                                                  value=loop_init[1][0],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -764,7 +841,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-ki-amp',
                                                   type='number',
-                                                  value=100,
+                                                  value=loop_init[1][1],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -774,7 +851,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-kp-phs',
                                                   type='number',
-                                                  value=1000,
+                                                  value=loop_init[1][2],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ]),
@@ -784,7 +861,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                                           'fontWeight': 'bold'}),
                                         dcc.Input(id='loop1-ki-phs',
                                                   type='number',
-                                                  value=100,
+                                                  value=loop_init[1][3],
                                                   debounce=True,
                                                   style={'width': '90%'})
                                     ])
@@ -807,20 +884,20 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                                             id='loop1-pulse-enable',
                                             options=[{'label': ' Enable',
                                                       'value': 'en'}],
-                                            value=[]
+                                            value=['en'] if loop_init[1][6] else []
                                         )
                                     ]),
                                     html.Div([
                                         html.Label("Pulse Start [ns]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
-                                        pulse_slider('loop1-pulse-start', 0)
+                                        pulse_slider('loop1-pulse-start', loop_init[1][4])
                                     ]),
                                     html.Div([
                                         html.Label("Pulse Length [ns]:",
                                                    style={'fontSize': '11px',
                                                           'fontWeight': 'bold'}),
-                                        pulse_slider('loop1-pulse-len', 10)
+                                        pulse_slider('loop1-pulse-len', loop_init[1][5])
                                     ])
                                 ]
                             ),
@@ -1419,6 +1496,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                     )
                 ]
             ),
+            dcc.Store(id='faults-seen', data=n_faults),
             dcc.Interval(
                 id='live-interval',
                 interval=1000,
@@ -1435,7 +1513,86 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         ]
     )
 
-    @app.callback(
+
+def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
+    """Create and configure a Plotly Dash application for an LLRFApp instance.
+
+    Args:
+        llrf_app (LLRFApp): Connected LLRFApp hardware device interface.
+
+    Returns:
+        dash.Dash: Configured Dash application.
+    """
+    # LEEPDevice keeps the UDP destination as (host, port)
+    dest = getattr(llrf_app, 'dest', None)
+    dev_addr = f"{dest[0]}:{dest[1]}" if dest else "unknown"
+    app = dash.Dash(__name__,
+                    title=f"LLRF Live - {llrf_app.app_name} @ {dev_addr}")
+
+    records = CicRecords(llrf_app)
+
+    # Dash runs callbacks in parallel, even for one page, but the board's
+    # replies arrive on one socket, and a flip and the reads after it belong
+    # together
+    lock = threading.RLock()
+
+    def board_callback(*args, **kwargs):
+        """app.callback for a function that uses the board"""
+        def register(func):
+            @functools.wraps(func)
+            def locked(*values):
+                with lock:
+                    return func(*values)
+            return app.callback(*args, **kwargs)(locked)
+        return register
+
+    # Once, not at each page load: 0 may be a user's choice
+    try:
+        # A write while the permit is down lets the stopped post-delay
+        # counter run and fires a late fault record, so only enable the
+        # freeze while drive_permit_out is up.
+        if int(llrf_app.read_reg('cbuf_post_delay')) == 0:
+            if int(llrf_app.read_reg('drive_permit_out')):
+                llrf_app.write_reg('cbuf_post_delay', CBUF_POST_DELAY_DEFAULT)
+                logger.info("cbuf_post_delay was 0 (freeze disabled), "
+                            f"set to {CBUF_POST_DELAY_DEFAULT}")
+            else:
+                logger.warning("cbuf_post_delay is 0 (freeze disabled) and "
+                               "drive_permit_out is 0; clear the permit and "
+                               "set cbuf_post_delay to record faults")
+    except Exception as e:
+        logger.warning(f"Could not read cbuf_post_delay: {e}")
+
+    def layout():
+        with lock:
+            return make_layout(llrf_app, dev_addr, records.n_faults)
+
+    app.layout = layout
+
+    t_clk_ns = llrf_app.config['DSP_CLK_CYCLE']
+
+    def ns_to_clk(ns):
+        return int(round(ns / t_clk_ns))
+
+    def fmt_time_ns(ns):
+        for unit, scale in (('s', 1e9), ('ms', 1e6), ('µs', 1e3)):
+            if ns >= scale:
+                return f"{ns / scale:.3g} {unit}"
+        return f"{ns:.3g} ns"
+
+    def time_scale_text():
+        # CIC sample period and circle buffer span per channel, the
+        # oscilloscope time/div equivalent of wave_samp_per.
+        ts_ns = llrf_app.cic_ts_ns
+        n_samples = llrf_app.cbuf_len // llrf_app.cic_n_chan // 2
+        cic_mon = llrf_app.model.cic_mon
+        return (f"wave_samp_per={cic_mon.wave_samp_per}, "
+                f"cic_wave_shift={cic_mon.wave_shift}, "
+                f"Ts={fmt_time_ns(ts_ns)}, "
+                f"span={fmt_time_ns(ts_ns * n_samples)} "
+                f"({n_samples} samples/chan)")
+
+    @board_callback(
         Output('bsp-table', 'data'),
         Output('bsp-status', 'children'),
         Input('bsp-refresh-btn', 'n_clicks')
@@ -1450,7 +1607,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
             logger.error(f"Error reading BSP info: {e}")
             return [], f"BSP read failed: {e}"
 
-    @app.callback(
+    @board_callback(
         Output('dac-drive-status', 'children'),
         Input('dac-drive-sel', 'value'),
         prevent_initial_call=True
@@ -1465,7 +1622,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             return f"dac_drive_sel write failed: {e}"
 
-    @app.callback(
+    @board_callback(
         Output('slow-ctrl-status', 'children'),
         Input('cbuf-post-delay', 'value'),
         prevent_initial_call=True
@@ -1483,7 +1640,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             return f"cbuf_post_delay write failed: {e}"
 
-    @app.callback(
+    @board_callback(
         Output('wave-trig-status', 'children'),
         Output('soft-trigger-btn', 'disabled'),
         Input('wave-trig-sel', 'value'),
@@ -1506,17 +1663,18 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             return f"Trigger write failed: {e}", soft_disabled
 
-    @app.callback(
+    @board_callback(
         Output('wave-samp-status', 'children'),
         Input('wave-samp-per', 'value')
     )
     def set_wave_samp_per(value):
-        # Fires on page load to show the current time scale.
+        # Fires on page load to show the current time scale. It must not write
+        # then: another page may have changed it since this one was built.
         if value is None:
             return ""
         try:
             value = int(value)
-            if value != llrf_app.model.cic_mon.wave_samp_per:
+            if dash.ctx.triggered_id and value != llrf_app.model.cic_mon.wave_samp_per:
                 # The setter rebuilds the model with the new CIC gain and
                 # writes cic_wave_shift along with wave_samp_per to avoid
                 # saturation; cic waveforms are rescaled by cic_wfm_gain.
@@ -1531,31 +1689,43 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         except Exception as e:
             return f"wave_samp_per write failed: {e}"
 
-    @app.callback(
+    @board_callback(
         Output('init-status', 'children'),
         Output('loop0-amp-setp', 'value'),
         Output('loop0-phs-setp', 'value'),
         Output('loop1-amp-setp', 'value'),
         Output('loop1-phs-setp', 'value'),
+        Output('loop0-kp-amp', 'value'),
+        Output('loop0-ki-amp', 'value'),
+        Output('loop0-kp-phs', 'value'),
+        Output('loop0-ki-phs', 'value'),
+        Output('loop0-pulse-enable', 'value'),
+        Output('loop1-kp-amp', 'value'),
+        Output('loop1-ki-amp', 'value'),
+        Output('loop1-kp-phs', 'value'),
+        Output('loop1-ki-phs', 'value'),
+        Output('loop1-pulse-enable', 'value'),
         Input('init-loopback-btn', 'n_clicks'),
         prevent_initial_call=True
     )
     def init_loopback_demo(n_clicks):
-        keep = (dash.no_update,) * 4
+        keep = (dash.no_update,) * 14
         if n_clicks and n_clicks > 0:
             try:
                 llrf_app.init_cw_demo()
                 llrf_app.init_loop('loop0', amp_setp_adc=2e4)
                 llrf_app.init_loop('loop1', amp_setp_adc=2e4)
-                # the setpoint fields show what init_loop wrote
+                # the fields show what init_loop and init_cw_demo wrote
                 return (f"Demo initialized ({time.strftime('%H:%M:%S')})",
-                        20000, 0, 20000, 0)
+                        20000, 0, 20000, 0) + (1000, 100, 1000, 100, []) * 2
             except Exception as e:
                 return (f"Init failed: {e}",) + keep
         return ("",) + keep
 
-    @app.callback(
+    @board_callback(
         Output('loop0-status-msg', 'children'),
+        Input('loop0-drive-on-btn', 'n_clicks'),
+        Input('loop0-drive-off-btn', 'n_clicks'),
         Input('loop0-open-btn', 'n_clicks'),
         Input('loop0-close-btn', 'n_clicks'),
         Input('loop0-amp-setp', 'value'),
@@ -1570,7 +1740,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         Input('loop0-pulse-len', 'value'),
         prevent_initial_call=True
     )
-    def control_loop0(open_clicks, close_clicks,
+    def control_loop0(on_clicks, off_clicks, open_clicks, close_clicks,
                       amp_setp, phs_setp, adc_chan,
                       kp_amp, ki_amp, kp_phs, ki_phs,
                       en0_val, start0_val, len0_val):
@@ -1583,7 +1753,11 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         try:
             # opening or closing keeps the numbers and rewrites the setpoints
             # for the new state: counts at the DAC (open) or the ADC (closed)
-            if trig_id == 'loop0-open-btn':
+            if trig_id in ('loop0-drive-on-btn', 'loop0-drive-off-btn'):
+                on = int(trig_id == 'loop0-drive-on-btn')
+                llrf_app.write_reg('soft_drive0_enable', on)
+                return f"Wrote soft_drive0_enable={on} at {time.strftime('%H:%M:%S')}"
+            elif trig_id == 'loop0-open-btn':
                 llrf_app.open_loop('loop0', amp_setp, phs_setp)
                 return f"Loop0 OPENED at {time.strftime('%H:%M:%S')}"
             elif trig_id == 'loop0-close-btn':
@@ -1630,8 +1804,10 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
             return f"Loop0 error: {e}"
         return ""
 
-    @app.callback(
+    @board_callback(
         Output('loop1-status-msg', 'children'),
+        Input('loop1-drive-on-btn', 'n_clicks'),
+        Input('loop1-drive-off-btn', 'n_clicks'),
         Input('loop1-open-btn', 'n_clicks'),
         Input('loop1-close-btn', 'n_clicks'),
         Input('loop1-amp-setp', 'value'),
@@ -1646,7 +1822,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         Input('loop1-pulse-len', 'value'),
         prevent_initial_call=True
     )
-    def control_loop1(open_clicks, close_clicks,
+    def control_loop1(on_clicks, off_clicks, open_clicks, close_clicks,
                       amp_setp, phs_setp, adc_chan,
                       kp_amp, ki_amp, kp_phs, ki_phs,
                       en1_val, start1_val, len1_val):
@@ -1659,7 +1835,11 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         try:
             # opening or closing keeps the numbers and rewrites the setpoints
             # for the new state: counts at the DAC (open) or the ADC (closed)
-            if trig_id == 'loop1-open-btn':
+            if trig_id in ('loop1-drive-on-btn', 'loop1-drive-off-btn'):
+                on = int(trig_id == 'loop1-drive-on-btn')
+                llrf_app.write_reg('soft_drive1_enable', on)
+                return f"Wrote soft_drive1_enable={on} at {time.strftime('%H:%M:%S')}"
+            elif trig_id == 'loop1-open-btn':
                 llrf_app.open_loop('loop1', amp_setp, phs_setp)
                 return f"Loop1 OPENED at {time.strftime('%H:%M:%S')}"
             elif trig_id == 'loop1-close-btn':
@@ -1706,7 +1886,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
             return f"Loop1 error: {e}"
         return ""
 
-    @app.callback(
+    @board_callback(
         [Output('signal-select', 'options'),
          Output('signal-select', 'value')],
         [Input('wfm-source-select', 'value')]
@@ -1766,16 +1946,6 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         return format_permit_records(
             regs, llrf_app.signals[-llrf_app.n_dac:])
 
-    def read_slow():
-        """Slow data snapshot of the buffer transferred last.
-
-        Returns (SlowData or None, error message)."""
-        try:
-            return llrf_app.read_slow_data(flip=False), ""
-        except Exception as e:
-            logger.error(f"Error reading slow data: {e}")
-            return None, f"slow data read failed: {e}"
-
     def fault_badge(slow):
         if slow is None:
             return "slow data: n/a", {'backgroundColor': '#ecf0f1',
@@ -1786,7 +1956,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         return "normal record", {'backgroundColor': '#27ae60',
                                  'color': 'white'}
 
-    @app.callback(
+    @board_callback(
         Output('wfm-graph', 'figure'),
         Output('rfmon-table', 'data'),
         Output('inlk-table', 'data'),
@@ -1799,6 +1969,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         Output('slow-fault-badge', 'style'),
         Output('slow-last-fault', 'children'),
         Output('auto-refresh-check', 'value'),
+        Output('faults-seen', 'data'),
         Input('live-interval', 'n_intervals'),
         Input('fetch-btn', 'n_clicks'),
         State('wfm-source-select', 'value'),
@@ -1806,88 +1977,92 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
         State('signal-select', 'value'),
         State('hold-on-fault', 'value'),
         State('slow-fault-badge', 'style'),
-        State('wave-trig-sel', 'value')
+        State('faults-seen', 'data')
     )
     def update_plot_and_rfmon(_n_intervals, _n_clicks, source, plot_mode,
                               selected_sigs, hold_on_fault, badge_style,
-                              trig_sel):
-        fig, rfmon_data, status = update_wfm(
-            source, plot_mode, selected_sigs, trig_sel)
-
+                              faults_seen):
         # The slow block snapshots on the buffer transfer selected by
-        # slow_snap_cic, so read it right after the waveform it belongs to.
-        slow, slow_err = read_slow()
+        # slow_snap_cic, so it is read right after the waveform it belongs to.
+        slow, slow_err, fault_time, new_fault = None, "", None, False
+        try:
+            if source == 'cic':
+                rec, status = take_cic()
+                if records.fault and faults_seen != records.n_faults:
+                    rec, status, new_fault = records.fault, "", True
+                fig = dash.no_update
+                if rec is not None:
+                    fig, info = plot_wfm(rec.df, source, plot_mode, selected_sigs)
+                    status = status or f"Updated at {rec.time} | {info}"
+                    slow, slow_err, fault_time = rec.slow, rec.slow_err, rec.time
+            else:
+                df = llrf_app.get_raw_bufs_df() if source == 'raw' else llrf_app.get_iq_wfms_df()
+                slow, slow_err = read_slow(llrf_app)
+                fault_time = time.strftime('%H:%M:%S')
+                new_fault = slow is not None and slow.fault
+                fig, info = plot_wfm(df, source, plot_mode, selected_sigs)
+                status = f"Updated at {fault_time} | {info}"
+        except Exception as e:
+            fig = go.Figure(layout={'title': f"Error reading hardware waveform: {e}"})
+            status = f"Error: {e}"
+
         badge, style = fault_badge(slow)
         style = {**(badge_style or {}), **style}
         last_fault = dash.no_update
         auto_refresh = dash.no_update
         if slow is not None and slow.fault:
-            last_fault = (f"Last fault record at {time.strftime('%H:%M:%S')}: "
+            last_fault = (f"Last fault record at {fault_time}: "
                           f"cbuf_count={slow.cbuf_count}, "
                           f"last_addr={slow.last_addr:#06x}, "
                           f"wrap={slow.buf_wrap}")
-            if source == 'cic' and fig is not dash.no_update:
+            if source == 'cic':
                 fig.update_layout(title=f"{fig.layout.title.text} "
                                         "[FAULT RECORD]")
-            if 'on' in (hold_on_fault or []):
+            if new_fault and 'on' in (hold_on_fault or []):
                 auto_refresh = []
                 last_fault += " (auto refresh stopped)"
         if slow_err:
             status = f"{status} | {slow_err}"
-        return (fig, rfmon_data, read_inlk(), read_arc(), read_permit(),
+        return (fig, read_rfmon(), read_inlk(), read_arc(), read_permit(),
                 status,
                 format_slow_records(slow),
                 format_slow_adc_records(slow, llrf_app.signals[:llrf_app.n_adc]),
-                badge, style, last_fault, auto_refresh)
+                badge, style, last_fault, auto_refresh,
+                records.n_faults if source == 'cic' else dash.no_update)
 
-    def update_wfm(source, plot_mode, selected_sigs, trig_sel=None):
-        # 1. Update RF Monitor Table
-        rfmon_data = []
+    def take_cic():
+        """The next circle buffer record, or the last one while none comes in a
+        triggered mode (None if there is none yet), and why it is not new."""
+        # The board's trigger mode, not the page's: with an old setting a page
+        # would wait for a trigger, and every other page with it
+        trig_sel = WaveTrigSel(int(llrf_app.read_reg('wave_trig_sel')))
+        triggered = trig_sel != WaveTrigSel.Always
+        try:
+            return records.take(timeout=0.1 if triggered else 1.0), ""
+        except TimeoutError:
+            if not triggered:
+                raise
+        now = time.strftime('%H:%M:%S')
+        if records.last is None:
+            return None, f"Waiting for {trig_sel.name} trigger at {now}"
+        return records.last, (f"Waiting for {trig_sel.name} trigger at {now}, "
+                              f"showing the waveform of {records.last.time}")
+
+    def read_rfmon():
+        """RF monitor table rows."""
         try:
             df_rfmon = llrf_app.get_rfmon()
-            df_rfmon_reset = df_rfmon.reset_index().rename(
-                columns={'index': 'Channel'})
-            for col in ['Amp [cnt]', 'Phs [deg]']:
-                if col in df_rfmon_reset.columns:
-                    df_rfmon_reset[col] = df_rfmon_reset[col].map(
-                        lambda v: f"{v:.3f}" if isinstance(
-                            v, (int, float)) else str(v)
-                    )
-            rfmon_data = df_rfmon_reset.to_dict('records')
         except Exception as e:
             logger.error(f"Error fetching RF monitor data: {e}")
+            return []
+        df_rfmon = df_rfmon.reset_index().rename(columns={'index': 'Channel'})
+        for col in ['Amp [cnt]', 'Phs [deg]']:
+            df_rfmon[col] = df_rfmon[col].map(lambda v: f"{v:.3f}")
+        return df_rfmon.to_dict('records')
 
-        # 2. Update Waveforms Plot
-        try:
-            if source == 'raw':
-                df = llrf_app.get_raw_bufs_df()
-            elif source == 'iq':
-                df = llrf_app.get_iq_wfms_df()
-            else:  # 'cic'
-                # Triggered modes hand over a buffer only after a trigger:
-                # poll briefly and keep the last waveform until one comes.
-                triggered = (
-                    trig_sel is not None
-                    and int(trig_sel) != int(WaveTrigSel.Always)
-                )
-                df = llrf_app.get_cic_wfm_df(
-                    timeout=0.1 if triggered else 1.0)
-        except TimeoutError as e:
-            if source == 'cic' and triggered:
-                name = WaveTrigSel(int(trig_sel)).name
-                return (dash.no_update, rfmon_data,
-                        f"Waiting for {name} trigger at "
-                        f"{time.strftime('%H:%M:%S')}, "
-                        "showing last waveform")
-            return go.Figure(layout={'title': f"Error: {e}"}), \
-                rfmon_data, f"Error: {e}"
-        except Exception as e:
-            empty_fig = go.Figure()
-            empty_fig.update_layout(
-                title=f"Error reading hardware waveform: {e}"
-            )
-            return empty_fig, rfmon_data, f"Error: {e}"
-
+    def plot_wfm(df, source, plot_mode, selected_sigs):
+        """The figure, and a description of the data."""
+        t_us = df.index.to_numpy() / 1e3  # the index is in ns
         fig = go.Figure()
         selected = selected_sigs or []
 
@@ -1900,14 +2075,14 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                 ]
             for col in cols_to_plot:
                 fig.add_trace(go.Scatter(
-                    x=df.index,
+                    x=t_us,
                     y=df[col],
                     mode='lines',
                     name=col
                 ))
             fig.update_layout(
                 title=f"{source.upper()} Waveforms",
-                xaxis_title="Time [ns]",
+                xaxis_title="Time [µs]",
                 yaxis_title="ADC Counts"
             )
         elif plot_mode == 'amp_only':
@@ -1915,14 +2090,14 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
                 amp_col = f"{s}_amp" if f"{s}_amp" in df.columns else s
                 if amp_col in df.columns:
                     fig.add_trace(go.Scatter(
-                        x=df.index,
+                        x=t_us,
                         y=df[amp_col],
                         mode='lines',
                         name=f"{s} Amp"
                     ))
             fig.update_layout(
                 title=f"{source.upper()} Waveform Amplitudes",
-                xaxis_title="Time [ns]",
+                xaxis_title="Time [µs]",
                 yaxis_title="Amplitude [ADC cnt]"
             )
         else:  # 'amp_phs'
@@ -1938,7 +2113,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
 
                 if amp_col in df.columns:
                     fig.add_trace(go.Scatter(
-                        x=df.index,
+                        x=t_us,
                         y=df[amp_col],
                         mode='lines',
                         name=f"{s} Amp"
@@ -1946,7 +2121,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
 
                 if phs_col and phs_col in df.columns:
                     fig.add_trace(go.Scatter(
-                        x=df.index,
+                        x=t_us,
                         y=df[phs_col],
                         mode='lines',
                         name=f"{s} Phs"
@@ -1954,7 +2129,7 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
 
             fig.update_layout(
                 title=f"{source.upper()} Amplitude & Phase Waveforms",
-                xaxis2_title="Time [ns]"
+                xaxis2_title="Time [µs]"
             )
 
         fig.update_layout(
@@ -1963,12 +2138,8 @@ def create_dash_app(llrf_app: LLRFApp) -> dash.Dash:
             legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0)
         )
 
-        status = (
-            f"Updated at {time.strftime('%H:%M:%S')} | "
-            f"Source: {source} | Samples: {len(df)} | "
-            f"Duration: {df.index[-1]:.1f} ns"
-        )
-        return fig, rfmon_data, status
+        return fig, (f"Source: {source} | Samples: {len(df)} | "
+                     f"Duration: {t_us[-1]:.4g} µs")
 
     return app
 
